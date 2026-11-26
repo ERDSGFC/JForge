@@ -170,8 +170,8 @@ public abstract class AbstractGenerator {
      * @param method        声明式方法
      * @param entities      可按 {@code @Condition(entity)} / {@code @Condition(entityAlias)}
      *                      引用的连接表（键 = 实体全限定名<b>或</b>别名）；宿主实体必须在内
-     *                      （键 = 其全限定名），连接实体由 {@code @Select} 的 {@code @Join}
-     *                      解析加入。无多表场景传 {@code Map.of()}
+     *                      （键 = 其全限定名），连接实体由 {@code @Select} 返回类型及其字段上的
+     *                      {@code @Join} 解析加入。无多表场景传 {@code Map.of()}
      * @param updateContext 是否处于 {@code @Update} 上下文（见
      *                      {@link CriteriaGenerator#parse(JForgeProcessor.DaoInfo,
      *                      ExecutableElement, VariableElement, boolean)}）

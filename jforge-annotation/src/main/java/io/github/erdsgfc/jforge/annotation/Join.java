@@ -7,10 +7,18 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * 为声明式 {@link Select} 查询增加一个经过编译期校验的表连接。
+ * 为声明式 {@link Select} 查询声明一个经过编译期校验的表连接。
  *
- * <p>连接目标和两侧字段都使用实体类型/字段名表达，处理器负责解析表列映射及数据库方言引用符。
- * <b>同一实体可以连接多次</b>（自连接、同表多角色），但每次都<b>必须</b>给
+ * <p>连接声明属于查询的返回类型：可重复标注在返回类上，也可标注在返回类的字段
+ * （record 组件、实体接口 getter）上。方法本身不再承载连接元数据，因此同一返回类型
+ * 的查询可以复用同一组连接定义。返回类型上的声明先展开，字段上的声明按字段声明顺序
+ * 随后展开。</p>
+ *
+ * <p>早期的 {@code @Select} 方法级声明仍为兼容保留；新代码应使用返回类型/字段声明，
+ * 且同一方法不能混用两种位置。</p>
+ *
+ * <p>连接目标和两侧字段都使用实体类型/字段名表达，处理器负责解析表列映射及数据库方言
+ * 引用符。<b>同一实体可以连接多次</b>（自连接、同表多角色），但每次都<b>必须</b>给
  * {@link #alias()}——因为实体类型无法区分是哪一次连接；无别名时同一实体只能连接一次。</p>
  *
  * <p><b>链式连接无需写 {@link #from()}</b>：未指定时处理器从 {@link On#local()} 字段
@@ -19,33 +27,48 @@ import java.lang.annotation.Target;
  * {@code from}。</p>
  *
  * <pre>{@code
- * @Select
+ * // 连接声明与查询结果类型放在一起；@Select 方法只描述查询条件
  * @Join(entity = Department.class,
  *       on = @Join.On(local = "departmentId", target = "id"),
  *       type = JoinType.LEFT)
- * List<User> findByDepartmentName(
+ * record UserDepartmentView(Long id, String name) { }
+ *
+ * @Select
+ * List<UserDepartmentView> findByDepartmentName(
  *       @Condition(value = "name", entity = Department.class) String departmentName);
  *
- * // 链式连接：companyId 只存在于 Department，from 自动推断为 Department
- * @Select
+ * // 也可把关联声明放到返回类型的字段上
+ * record UserCompanyView(
+ *       Long id, String name,
+ *       @Join(entity = Department.class,
+ *             on = @Join.On(local = "departmentId", target = "id"))
+ *       Long departmentId) { }
+ *
+ * // 链式连接可在返回类上按声明顺序排列：companyId 只存在于 Department
  * @Join(entity = Department.class,
  *       on = @Join.On(local = "departmentId", target = "id"))
  * @Join(entity = Company.class,
  *       on = @Join.On(local = "companyId", target = "id"))
- * List<User> findByCompanyId(
+ * record UserCompanyChain(Long id) { }
+ *
+ * @Select
+ * List<UserCompanyChain> findByCompanyId(
  *       @Condition(value = "id", entity = Company.class) long companyId);
  *
  * // 自连接：同一实体两次，别名区分；条件按别名定位
- * @Select
  * @Join(entity = User.class, alias = "manager",
  *       on = @Join.On(local = "managerId", target = "id"))
  * @Join(entity = User.class, alias = "boss", fromAlias = "manager",
  *       on = @Join.On(local = "managerId", target = "id"))
- * List<User> findByBossName(@Condition(entityAlias = "boss", value = "name") String bossName);
+ * record UserBossView(Long id) { }
+ *
+ * @Select
+ * List<UserBossView> findByBossName(
+ *       @Condition(entityAlias = "boss", value = "name") String bossName);
  * }</pre>
  */
 @Retention(RetentionPolicy.CLASS)
-@Target(ElementType.METHOD)
+@Target({ElementType.TYPE, ElementType.METHOD, ElementType.FIELD, ElementType.RECORD_COMPONENT})
 @Repeatable(Joins.class)
 public @interface Join {
 

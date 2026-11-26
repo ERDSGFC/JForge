@@ -364,19 +364,33 @@ List<UserNameDto> findNameDtoById(Long id);                        // record 投
 
 ### `@Join` 关联查询
 
-`@Join` 只能标在 `@Select` 方法上，用实体类型和字段名声明连接；处理器会在编译期解析两侧
-`@Table`/命名策略映射并校验字段，生成带方言引用符的 `JOIN ... ON ...`。连接顺序就是注解声明顺序，
-可重复声明 `@Join`；同一实体可连接多次（自连接/同表多角色），但每次必须给 `alias` 以区分。
+`@Join` 标在 `@Select` 的**返回类型**或**返回类型的字段/record 组件/实体接口 getter**上，
+方法本身只声明查询条件和返回类型。处理器在编译期解析两侧 `@Table`/命名策略映射并校验字段，
+生成带方言引用符的 `JOIN ... ON ...`。返回类型上的声明先展开，字段上的声明按声明顺序随后展开。
 
 ```java
-@Select
 @Join(entity = Department.class, type = JoinType.LEFT,
       on = @Join.On(local = "departmentId", target = "id"))
-List<UserEntity> findByDepartment(
+record UserDepartmentView(Long id, String name) { }
+
+@Select
+List<UserDepartmentView> findByDepartment(
       @Condition(value = "name", entity = Department.class) String departmentName);
 // → FROM users LEFT JOIN departments ON users.department_id = departments.id
 //   WHERE departments.name = ?
 ```
+
+- 连接声明可复用在返回同一类型的多个 `@Select` 方法上；也可把它放在返回类型的关联字段上，
+  适合按字段就近组织多张表的声明：
+
+  ```java
+  record UserDepartmentView(
+      Long id,
+      @Join(entity = Department.class,
+            on = @Join.On(local = "departmentId", target = "id"))
+      Long departmentId,
+      String name) { }
+  ```
 
 - `JoinType` 支持 `INNER`（默认）、`LEFT`、`RIGHT`、`FULL` 与 `CROSS`；除 `CROSS` 外至少需要
   一个 `@Join.On(local = ..., target = ...)`，多个字段对之间使用 `AND`
@@ -388,6 +402,11 @@ List<UserEntity> findByDepartment(
   // companyId 只存在于 Department → from 自动推断为 Department，无需书写
   @Join(entity = Department.class, on = @Join.On(local = "departmentId", target = "id"))
   @Join(entity = Company.class,    on = @Join.On(local = "companyId",    target = "id"))
+  record UserCompanyView(Long id) { }
+
+  @Select
+  List<UserCompanyView> findByCompany(
+        @Condition(value = "id", entity = Company.class) Long companyId);
   // → JOIN departments ON users.department_id = departments.id
   //   JOIN companies   ON departments.company_id = companies.id
   ```
@@ -397,12 +416,14 @@ List<UserEntity> findByDepartment(
   条件用 `@Condition(entityAlias = ...)` 定位：
 
   ```java
-  @Select
   @Join(entity = User.class, alias = "manager",
         on = @Join.On(local = "managerId", target = "id"))
   @Join(entity = User.class, alias = "boss", fromAlias = "manager",
         on = @Join.On(local = "managerId", target = "id"))
-  List<UserEntity> findByBossName(
+  record UserBossView(Long id) { }
+
+  @Select
+  List<UserBossView> findByBossName(
         @Condition(entityAlias = "boss", value = "name") String bossName);
   // → FROM users
   //   JOIN users AS manager ON users.manager_id  = manager.id
@@ -414,6 +435,8 @@ List<UserEntity> findByDepartment(
 - `@Condition(entity = OtherEntity.class)` 将条件字段解析到对应的已连接实体并自动加表限定；未被
   `@Join` 引入、字段不存在或连接关系非法时编译失败。`entity` 与 `entityAlias` 二选一，不可同时指定
 - `@Query` 的 SQL 完全由用户提供，`@Join` 不作用于 `@Query`
+- 返回类型与字段上可以混合声明不同连接；同一方法的旧式方法级 `@Join` 仅为兼容保留，不能与
+  返回类型/字段上的声明混用
 
 ### 条件对象（`@Where` 复杂 WHERE）
 

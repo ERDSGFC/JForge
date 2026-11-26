@@ -114,9 +114,11 @@ public final class SelectGenerator extends AbstractGenerator {
         }
 
         // SELECT 列部分与结果映射分支：实体（限宿主）/ record / 标量 COUNT(*)。
+        TypeElement returnElement = null;
         String columns;
         if (elementType.getKind() == TypeKind.DECLARED) {
             TypeElement element = (TypeElement) ((DeclaredType) elementType).asElement();
+            returnElement = element;
             if (element.getAnnotation(Table.class) != null) {
                 // 实体：必须是宿主实体——@Select 的 FROM 表固定为宿主表。
                 if (!element.getQualifiedName().contentEquals(info.model.entityQualifiedName())) {
@@ -151,7 +153,7 @@ public final class SelectGenerator extends AbstractGenerator {
             return null;
         }
 
-        List<JoinSpec> joins = parseJoins(info, method);
+        List<JoinSpec> joins = parseJoins(info, method, returnElement);
         if (joins == null) return null;
         // 条件可引用的连接表：键为实体全限定名<b>与</b>别名——按类型引用（常规）与
         // 按别名引用（同表多次连接）都能命中。同表多次连接时实体名键会被后一次覆盖，
@@ -248,25 +250,41 @@ public final class SelectGenerator extends AbstractGenerator {
     }
 
     /**
-     * 编译期解析一个 {@code @Select} 方法上的全部连接：校验顺序与字段，
+     * 编译期解析一个 {@code @Select} 返回类型及其字段上的全部连接：校验顺序与字段，
      * 解析每个连接的 {@code from}（显式 / 别名 / 推断），并为每个连接确定 SQL 限定符。
+     * 为兼容既有代码，返回类型没有连接声明时仍读取方法级 {@code @Join}。
      *
-     * @param info   仓库信息
-     * @param method 标注 {@code @Select} 的方法
+     * @param info          仓库信息
+     * @param method        标注 {@code @Select} 的方法
+     * @param returnElement 方法返回元素类型；标量或非声明类型时为 {@code null}
      * @return 连接规格序列；任一校验失败已报错返回 {@code null}
      */
-    private List<JoinSpec> parseJoins(JForgeProcessor.DaoInfo info, ExecutableElement method) {
-        Join[] annotations = method.getAnnotationsByType(Join.class);
+    private List<JoinSpec> parseJoins(JForgeProcessor.DaoInfo info, ExecutableElement method,
+            TypeElement returnElement) {
+        List<JoinDeclaration> declarations = collectJoinDeclarations(returnElement);
+        Join[] legacyAnnotations = method.getAnnotationsByType(Join.class);
+        if (!declarations.isEmpty() && legacyAnnotations.length > 0) {
+            error(method, "@Join must be declared on the @Select return type or its fields; "
+                    + "method-level and return-type declarations cannot be mixed");
+            return null;
+        }
+        if (declarations.isEmpty()) {
+            for (Join annotation : legacyAnnotations) {
+                declarations.add(new JoinDeclaration(annotation, method));
+            }
+        }
         List<JoinSpec> result = new ArrayList<>();
         // 可用连接表：宿主起步（键 = 实体全限定名），此后每个连接按「实体名 + 别名」登记。
         Map<String, AbstractGenerator.JoinRef> available = new LinkedHashMap<>();
         Set<String> aliases = new HashSet<>();
         available.put(info.model.entityQualifiedName(), new AbstractGenerator.JoinRef(info.model,
                 SqlCodegen.quoteIdentifier(info.model.dialectSupport(), info.model.tableName())));
-        for (Join annotation : annotations) {
+        for (JoinDeclaration declaration : declarations) {
+            Join annotation = declaration.annotation();
+            Element location = declaration.element();
             TypeElement targetElement = mirroredClass(annotation, true);
             if (targetElement == null) {
-                error(method, "@Join.entity must be an entity type");
+                error(location, "@Join.entity must be an entity type");
                 return null;
             }
             EntityModel target = EntityModel.parse(targetElement, processingEnv.getTypeUtils(),
@@ -275,36 +293,36 @@ public final class SelectGenerator extends AbstractGenerator {
             String alias = annotation.alias();
             if (!alias.isEmpty()) {
                 if (!aliases.add(alias)) {
-                    error(method, "@Join.alias must be unique within a query: " + alias);
+                    error(location, "@Join.alias must be unique within a query: " + alias);
                     return null;
                 }
                 if (alias.equals(info.model.entityQualifiedName()) || alias.contains(".")) {
-                    error(method, "@Join.alias must not collide with an entity qualified name: " + alias);
+                    error(location, "@Join.alias must not collide with an entity qualified name: " + alias);
                     return null;
                 }
             } else if (available.containsKey(target.entityQualifiedName())) {
                 // 无别名时按实体类型引用——同表再次连接会无法区分，要求改用别名。
-                error(method, "@Join does not support joining the same entity more than once"
+                error(location, "@Join does not support joining the same entity more than once"
                         + " (give each @Join a distinct alias): " + target.entityQualifiedName());
                 return null;
             }
             JoinType type = annotation.type();
             List<Join.On> on = List.of(annotation.on());
             if (type == JoinType.CROSS && !on.isEmpty()) {
-                error(method, "CROSS JOIN cannot declare @Join.On conditions");
+                error(location, "CROSS JOIN cannot declare @Join.On conditions");
                 return null;
             }
             if (type != JoinType.CROSS && on.isEmpty()) {
-                error(method, "A non-CROSS @Join requires at least one @Join.On condition");
+                error(location, "A non-CROSS @Join requires at least one @Join.On condition");
                 return null;
             }
-            AbstractGenerator.JoinRef from = resolveFrom(info, method, annotation, on, available);
+            AbstractGenerator.JoinRef from = resolveFrom(info, location, annotation, on, available);
             if (from == null) {
                 return null;
             }
             for (Join.On pair : on) {
                 if (findColumn(from.model(), pair.local()) == null || findColumn(target, pair.target()) == null) {
-                    error(method, "@Join.On refers to an unknown entity field: "
+                    error(location, "@Join.On refers to an unknown entity field: "
                             + pair.local() + " -> " + pair.target());
                     return null;
                 }
@@ -317,6 +335,59 @@ public final class SelectGenerator extends AbstractGenerator {
             }
         }
         return result;
+    }
+
+    /**
+     * 收集返回类型及其字段上的连接声明。类级声明先于字段声明；record 仅扫描组件，
+     * 实体接口扫描 getter，普通类扫描字段——避免同一 record 注解被组件和底层字段重复读取。
+     *
+     * @param returnElement 返回元素类型
+     * @return 按 SQL 展开顺序排列的连接声明
+     */
+    private static List<JoinDeclaration> collectJoinDeclarations(TypeElement returnElement) {
+        List<JoinDeclaration> declarations = new ArrayList<>();
+        if (returnElement == null) {
+            return declarations;
+        }
+        for (Join annotation : returnElement.getAnnotationsByType(Join.class)) {
+            declarations.add(new JoinDeclaration(annotation, returnElement));
+        }
+        if (returnElement.getKind() == ElementKind.RECORD) {
+            for (RecordComponentElement component : returnElement.getRecordComponents()) {
+                addJoinDeclarations(declarations, component);
+            }
+        } else if (returnElement.getKind() == ElementKind.INTERFACE) {
+            for (Element enclosed : returnElement.getEnclosedElements()) {
+                if (isJoinFieldMethod(enclosed)) {
+                    addJoinDeclarations(declarations, enclosed);
+                }
+            }
+        } else {
+            for (Element enclosed : returnElement.getEnclosedElements()) {
+                if (enclosed.getKind() == ElementKind.FIELD
+                        && !enclosed.getModifiers().contains(Modifier.STATIC)) {
+                    addJoinDeclarations(declarations, enclosed);
+                }
+            }
+        }
+        return declarations;
+    }
+
+    /** 接口上的逻辑字段必须是属性 getter（无参数且返回非 void）。 */
+    private static boolean isJoinFieldMethod(Element element) {
+        if (element.getKind() != ElementKind.METHOD
+                || element.getModifiers().contains(Modifier.STATIC)) {
+            return false;
+        }
+        ExecutableElement method = (ExecutableElement) element;
+        return method.getParameters().isEmpty() && method.getReturnType().getKind() != TypeKind.VOID;
+    }
+
+    /** 追加上一个字段/record 组件/getter 上声明的全部连接。 */
+    private static void addJoinDeclarations(List<JoinDeclaration> declarations, Element field) {
+        for (Join annotation : field.getAnnotationsByType(Join.class)) {
+            declarations.add(new JoinDeclaration(annotation, field));
+        }
     }
 
     /**
@@ -349,25 +420,25 @@ public final class SelectGenerator extends AbstractGenerator {
      * <p>{@link JoinType#CROSS}（无 ON 字段）无可推断依据，且 {@code from} 不参与
      * CROSS 的 SQL 生成，故沿用宿主实体。</p>
      *
-     * @param info      仓库信息（宿主实体）
-     * @param method    标注 {@code @Select} 的方法（报错定位）
+     * @param info       仓库信息（宿主实体）
+     * @param location   当前连接声明位置（报错定位）
      * @param annotation 连接注解
-     * @param on        ON 字段对
-     * @param available 可用连接表（键 = 实体全限定名或别名）
+     * @param on         ON 字段对
+     * @param available  可用连接表（键 = 实体全限定名或别名）
      * @return ON 左侧连接；无法确定或歧义时已报错返回 {@code null}
      */
-    private AbstractGenerator.JoinRef resolveFrom(JForgeProcessor.DaoInfo info, ExecutableElement method,
+    private AbstractGenerator.JoinRef resolveFrom(JForgeProcessor.DaoInfo info, Element location,
             Join annotation, List<Join.On> on, Map<String, AbstractGenerator.JoinRef> available) {
         String fromAlias = annotation.fromAlias();
         TypeElement fromElement = mirroredClass(annotation, false);
         if (!fromAlias.isEmpty() && fromElement != null) {
-            error(method, "@Join cannot specify both from and fromAlias");
+            error(location, "@Join cannot specify both from and fromAlias");
             return null;
         }
         if (!fromAlias.isEmpty()) {
             AbstractGenerator.JoinRef explicit = available.get(fromAlias);
             if (explicit == null) {
-                error(method, "@Join.fromAlias must reference an earlier @Join alias: " + fromAlias);
+                error(location, "@Join.fromAlias must reference an earlier @Join alias: " + fromAlias);
             }
             return explicit;
         }
@@ -375,7 +446,7 @@ public final class SelectGenerator extends AbstractGenerator {
             // 显式指定：必须是宿主或此前已连接的实体。
             AbstractGenerator.JoinRef explicit = available.get(fromElement.getQualifiedName().toString());
             if (explicit == null) {
-                error(method, "@Join.from must be the host entity or an earlier joined entity");
+                error(location, "@Join.from must be the host entity or an earlier joined entity");
             }
             return explicit;
         }
@@ -399,10 +470,10 @@ public final class SelectGenerator extends AbstractGenerator {
         }
         String locals = on.stream().map(Join.On::local).distinct().toList().toString();
         if (candidates.isEmpty()) {
-            error(method, "@Join.from cannot be inferred: no host or earlier joined entity declares "
+            error(location, "@Join.from cannot be inferred: no host or earlier joined entity declares "
                     + locals + " (specify @Join.from or @Join.fromAlias explicitly)");
         } else {
-            error(method, "@Join.from is ambiguous: " + locals + " exists in multiple joined entities "
+            error(location, "@Join.from is ambiguous: " + locals + " exists in multiple joined entities "
                     + candidates.stream()
                             .map(c -> c.model().entitySimpleName() + "(" + c.qualifier() + ")").toList()
                     + " (specify @Join.from or @Join.fromAlias explicitly)");
@@ -446,5 +517,13 @@ public final class SelectGenerator extends AbstractGenerator {
      */
     private record JoinSpec(AbstractGenerator.JoinRef from, EntityModel target, JoinType type,
             List<Join.On> on, String alias, String qualifier) { }
+
+    /**
+     * 一条待解析的连接声明及其标注位置。
+     *
+     * @param annotation 连接注解
+     * @param element    标注元素（返回类型或字段）
+     */
+    private record JoinDeclaration(Join annotation, Element element) { }
 
 }

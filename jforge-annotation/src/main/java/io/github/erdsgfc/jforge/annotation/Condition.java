@@ -40,8 +40,8 @@ public @interface Condition {
      * 条件字段所属实体——仅 {@link Select} 支持（{@link Delete}/{@link Update} 忽略本属性）。
      *
      * <p>默认的 {@code void.class} 表示当前仓库的宿主实体；指定其他实体时，该实体必须由
-     * 当前 {@code @Select} 方法上的 {@link Join} 引入。处理器据此解析列名并添加表限定符，
-     * 避免多表查询中的同名列歧义。</p>
+     * 当前 {@code @Select} 返回类型或其字段上的 {@link Join} 引入。处理器据此解析列名并
+     * 添加表限定符，避免多表查询中的同名列歧义。</p>
      *
      * <p>同一实体被连接多次（自连接/同表多角色）时用 {@link #entityAlias()} 按别名定位，
      * 因为实体类型无法区分是哪一次连接。</p>

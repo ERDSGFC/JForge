@@ -52,7 +52,8 @@ public record WhereCondition(String columnName, String op, String paramName, Str
      * 唯一全量入口——调用方显式传实体映射与查询上下文（不设便捷重载，避免多参歧义）。
      *
      * @param entities         可按 {@code @Condition(entity)} 引用的实体模型表（键 = 实体全限定名）；
-     *                         宿主实体必须在内，连接实体由 {@code @Select} 的 {@code @Join} 解析加入
+     *                         宿主实体必须在内，连接实体由 {@code @Select} 返回类型及其字段上的
+     *                         {@code @Join} 解析加入
      * @param queryContext     {@code @Query} 场景：{@code @Condition} 的 value 指原生 SQL 列名
      *                         而非实体属性（必须显式填写）
      * @return 解析结果；校验失败已报错并返回 {@code null}（调用方跳过方法生成）

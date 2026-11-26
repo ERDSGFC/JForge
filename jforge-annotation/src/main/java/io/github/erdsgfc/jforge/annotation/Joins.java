@@ -6,10 +6,11 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * {@link Join} 的可重复注解容器。业务代码通常直接重复声明 {@code @Join}，无需显式使用本注解。
+ * {@link Join} 的可重复注解容器。业务代码通常直接在返回类型或返回类型的字段上重复声明
+ * {@code @Join}，无需显式使用本注解。
  */
 @Retention(RetentionPolicy.CLASS)
-@Target(ElementType.METHOD)
+@Target({ElementType.TYPE, ElementType.METHOD, ElementType.FIELD, ElementType.RECORD_COMPONENT})
 public @interface Joins {
 
     /**
