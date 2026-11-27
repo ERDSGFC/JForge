@@ -172,23 +172,37 @@ public class JForgeProcessor extends AbstractProcessor {
             info.fieldRequireNonNull = daoAnn.fieldRequireNonNull();
         }
 
-        TypeMirror entityMirror = null;
-        TypeMirror idMirror = null;
+        DeclaredType baseRepository = null;
         for (TypeMirror iface : dao.getInterfaces()) {
             if (iface.getKind() == TypeKind.DECLARED) {
                 DeclaredType declared = (DeclaredType) iface;
                 TypeElement ifaceElement = (TypeElement) declared.asElement();
-                if (ifaceElement.getQualifiedName().contentEquals(BASE_REPOSITORY.getFullClassName())
-                        && declared.getTypeArguments().size() == 2) {
-                    entityMirror = declared.getTypeArguments().get(0);
-                    idMirror = declared.getTypeArguments().get(1);
+                if (ifaceElement.getQualifiedName().contentEquals(BASE_REPOSITORY.getFullClassName())) {
+                    baseRepository = declared;
+                    break;
                 }
             }
         }
-        if (entityMirror == null || idMirror == null) {
-            error(dao, "@Dao interface must extend BaseRepository<T, ID>");
+        if (baseRepository == null) {
+            String directInterfaces = dao.getInterfaces().isEmpty()
+                    ? "none"
+                    : dao.getInterfaces().stream().map(TypeMirror::toString).toList().toString();
+            error(dao, "@Dao interface " + info.daoQualifiedName + " must directly extend "
+                    + BASE_REPOSITORY.getFullClassName()
+                    + "<Entity, ID>; indirect inheritance through another interface is not supported. "
+                    + "Current direct superinterfaces: " + directInterfaces + ". "
+                    + "For example: @Dao interface UserRepository extends BaseRepository<User, Long> { }");
             return null;
         }
+        if (baseRepository.getTypeArguments().size() != 2) {
+            error(dao, "@Dao interface " + info.daoQualifiedName + " extends BaseRepository with "
+                    + baseRepository.getTypeArguments().size()
+                    + " type argument(s); expected exactly two: BaseRepository<Entity, ID>. "
+                    + "For example: @Dao interface UserRepository extends BaseRepository<User, Long> { }");
+            return null;
+        }
+        TypeMirror entityMirror = baseRepository.getTypeArguments().get(0);
+        TypeMirror idMirror = baseRepository.getTypeArguments().get(1);
 
         // 实体类型参数必须是具体类型:泛型 @Dao 接口(如 BaseRepository<T, Long>)解析出的
         // 是类型变量,直接 cast 会抛 ClassCastException 让处理器崩溃——这里转成友好报错。
