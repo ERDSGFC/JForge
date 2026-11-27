@@ -156,14 +156,10 @@ public final class JForgeConfigHelper {
         }
         collected = true;
         for (Element element : annotated) {
-            if (element instanceof PackageElement pkg) {
-                configs.put(pkg.getQualifiedName().toString(),
-                        pkg.getAnnotation(JForgeConfig.class));
-            } else if (element instanceof TypeElement type) {
-                // 必须收全部类型(不限于 INTERFACE):@JForgeConfig 的 @Target 含 TYPE,
-                // 标在普通类/枚举上同样生效(如测试里的全局批处理配置)。
-                configs.put(type.getQualifiedName().toString(),
-                        type.getAnnotation(JForgeConfig.class));
+            if (element instanceof QualifiedNameable nameable) {
+                // @JForgeConfig 只允许标在 PACKAGE/TYPE，两类元素都实现 QualifiedNameable。
+                configs.put(nameable.getQualifiedName().toString(),
+                        nameable.getAnnotation(JForgeConfig.class));
             }
         }
     }
