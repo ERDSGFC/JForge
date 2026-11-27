@@ -72,11 +72,11 @@ public class JForgeProcessor extends AbstractProcessor {
          */
         public String daoPackage;
         /**
-         * 生成的接口实现类名
+         * javapoet 可用的 entity
          */
         public TypeName entityType;
         /**
-         *
+         * javapoet 可用的 id
          */
         public TypeName idType;
 
@@ -207,8 +207,10 @@ public class JForgeProcessor extends AbstractProcessor {
         // 实体类型参数必须是具体类型:泛型 @Dao 接口(如 BaseRepository<T, Long>)解析出的
         // 是类型变量,直接 cast 会抛 ClassCastException 让处理器崩溃——这里转成友好报错。
         if (entityMirror.getKind() != TypeKind.DECLARED) {
-            error(dao, "Entity type parameter must be a concrete type (generic @Dao interfaces are not supported): "
-                    + entityMirror);
+            error(dao, "@Dao interface " + info.daoQualifiedName + " resolves the Entity type to "
+                    + entityMirror + ", but the Entity type argument must resolve to a concrete interface; "
+                    + "@Table is optional and generic @Dao interfaces are not supported. "
+                    + "For example: @Dao interface UserRepository extends BaseRepository<User, Long> { }");
             return null;
         }
         TypeElement entityElement = (TypeElement) ((DeclaredType) entityMirror).asElement();
@@ -219,20 +221,24 @@ public class JForgeProcessor extends AbstractProcessor {
             return null;
         }
 
-        // ID 泛型必须与实体 @Id getter 类型一致；primitive 与其包装类型视为等价。
-        // 公开 CRUD 签名随后使用 BaseRepository 的 ID 泛型（因为 Java 泛型不能是 primitive）。
-        if (!TypeNameUtils.isSameType(idMirror, model.idColumn().returnType, processingEnv.getTypeUtils())) {
-            error(dao, "@Dao ID type " + idMirror + " does not match entity @Id getter type "
-                    + model.idColumn().returnType + " on " + entityElement.getQualifiedName());
+        // ID 类型参数必须先确认是具体类型，再做匹配校验；否则泛型 @Dao 的类型变量会
+        // 先命中误导性的“ID 类型不匹配”。
+        if (idMirror.getKind() != TypeKind.DECLARED) {
+            error(dao, "@Dao interface " + info.daoQualifiedName + " resolves the ID type to "
+                    + idMirror + ", but the ID type argument must resolve to a concrete class type; "
+                    + "type variables from generic @Dao interfaces are not supported. "
+                    + "For example: @Dao interface UserRepository extends BaseRepository<User, Long> { }");
             return null;
         }
 
-        // ID 类型参数同样必须是具体类型:虽然 idMirror 从不被 cast(isSameType 对类型变量
-        // 安全比较返回 false),但显式判断能让泛型 ID 的错误消息准确,而不是误导性的
-        // "ID 类型不匹配"。
-        if (idMirror.getKind() != TypeKind.DECLARED) {
-            error(dao, "ID type parameter must be a concrete type (generic @Dao interfaces are not supported): "
-                    + idMirror);
+        // ID 泛型必须与实体 @Id getter 类型一致；primitive 与其包装类型视为等价。
+        // 公开 CRUD 签名随后使用 BaseRepository 的 ID 泛型（因为 Java 泛型不能是 primitive）。
+        if (!TypeNameUtils.isSameType(idMirror, model.idColumn().returnType, processingEnv.getTypeUtils())) {
+            error(dao, "@Dao interface " + info.daoQualifiedName + " declares BaseRepository ID type "
+                    + idMirror + ", but entity " + entityElement.getQualifiedName() + " @Id getter "
+                    + model.idColumn().fieldName + "() returns " + model.idColumn().returnType
+                    + ". Change the second BaseRepository type argument to match the entity @Id type; "
+                    + "primitive and boxed forms are equivalent, and BaseRepository requires the boxed form.");
             return null;
         }
 

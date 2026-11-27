@@ -122,6 +122,12 @@ public final class EntityModel {
      */
     public static EntityModel parse(TypeElement entity, Types types, Diagnostic.Kind errorKind,
             javax.annotation.processing.Messager messager, JForgeConfigHelper config) {
+        if (entity.getKind() != ElementKind.INTERFACE) {
+            messager.printMessage(errorKind, "Entity type " + entity.getQualifiedName()
+                    + " must be an interface; @Table is optional and may be omitted to use the configured "
+                    + "table naming strategy", entity);
+            return null;
+        }
         EntityModel model = new EntityModel();
         model.element = entity;
         model.config = config;
