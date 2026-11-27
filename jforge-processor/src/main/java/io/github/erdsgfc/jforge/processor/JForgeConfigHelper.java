@@ -10,9 +10,7 @@ import io.github.erdsgfc.jforge.processor.dialect.PostgreSqlDialect;
 import io.github.erdsgfc.jforge.processor.dialect.SqliteDialect;
 import io.github.erdsgfc.jforge.processor.utils.CommonUtils;
 
-import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.*;
-import javax.lang.model.util.Elements;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -35,16 +33,13 @@ import java.util.Set;
  */
 public final class JForgeConfigHelper {
 
-    private final Elements elementUtils;
-
     /** 按限定包名映射的 {@code @JForgeConfig} 出现位置。 */
     private final Map<String, JForgeConfig> configs = new HashMap<>();
 
     private boolean collected;
 
-    /** 创建绑定到给定处理环境的 helper。 */
-    public JForgeConfigHelper(ProcessingEnvironment processingEnv) {
-        this.elementUtils = processingEnv.getElementUtils();
+    /** 创建不依赖处理环境工具的配置读取 helper。 */
+    public JForgeConfigHelper() {
     }
 
     // ---- public API --------------------------------------------------------
@@ -182,7 +177,10 @@ public final class JForgeConfigHelper {
             element = element.getEnclosingElement();
         }
         // 2. 沿包链向上(所在包 → 父包 → …)找最近的包级配置。
-        String pkgName = elementUtils.getPackageOf(element).getQualifiedName().toString();
+        if (!(element instanceof PackageElement pkg)) {
+            return null;
+        }
+        String pkgName = pkg.getQualifiedName().toString();
         while (true) {
             JForgeConfig config = configs.get(pkgName);
             if (config != null) {

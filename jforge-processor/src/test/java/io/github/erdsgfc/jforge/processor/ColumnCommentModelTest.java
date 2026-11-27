@@ -44,7 +44,7 @@ class ColumnCommentModelTest {
             if (roundEnv.processingOver()) {
                 return true;
             }
-            JForgeConfigHelper config = new JForgeConfigHelper(processingEnv);
+            JForgeConfigHelper config = new JForgeConfigHelper();
             for (Element element : roundEnv.getRootElements()) {
                 if (element.getKind() != ElementKind.INTERFACE) {
                     continue;

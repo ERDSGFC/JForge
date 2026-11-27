@@ -70,7 +70,7 @@ public class JForgeProcessor extends AbstractProcessor {
     @Override
     public synchronized void init(ProcessingEnvironment processingEnv) {
         super.init(processingEnv);
-        configHelper = new JForgeConfigHelper(processingEnv);
+        configHelper = new JForgeConfigHelper();
         repositoryGenerator = new RepositoryGenerator(processingEnv, configHelper, entities);
     }
 
