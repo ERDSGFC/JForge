@@ -55,15 +55,48 @@ public class JForgeProcessor extends AbstractProcessor {
 
     /** 一个 {@code @Dao} 仓库的解析结果：实体/id 类型、实体模型、生成类名。 */
     public static final class DaoInfo {
+        /**
+         * 被 {@code @Dao} 标记并且继承了 {@code @BaseRepository} 的用来操作数据的接口
+         */
         public TypeElement element;
+        /**
+         *  element 对应的全限定名称
+         */
         public String daoQualifiedName;
+        /**
+         * element 对应接口的简单名称
+         */
         public String daoSimpleName;
+        /**
+         * element 对应接口的包名称
+         */
         public String daoPackage;
+        /**
+         * 生成的接口实现类名
+         */
         public TypeName entityType;
+        /**
+         *
+         */
         public TypeName idType;
+
+        /**
+         * Repository 对应的entity信息
+         */
         public EntityModel model;
+        /**
+         * element 对应接口生成的实现类名
+         */
         public String implName;
+
+        /**
+         * 是否被 {@code @JForgeConfig} 标记为spring bean
+         */
         public boolean springBean = false;
+
+        /**
+         * 是否被 {@code @Dao} 标记为 每个非空参数和字段加入空判断
+         */
         public boolean fieldRequireNonNull = true;
     }
 
