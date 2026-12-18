@@ -62,6 +62,17 @@ public final class SpringTransactionManager implements TransactionManager {
     private final ThreadLocal<TransactionStatus> status = new ThreadLocal<>();
 
     /**
+     * 清理当前线程事务状态的无状态回调。Spring 按线程保存同步回调集合，
+     * 同一外层事务中重复加入时可复用该实例，只执行一次清理。
+     */
+    private final TransactionSynchronization cleanupSynchronization = new TransactionSynchronization() {
+        @Override
+        public void afterCompletion(int completionStatus) {
+            status.remove();
+        }
+    };
+
+    /**
      * 由本包装器开始的连接作用域的线程绑定嵌套深度。只有绑定了自己的
      * {@link ConnectionHolder}（没有活动 Spring 事务）的作用域才被计数，因此
      * {@link #endScope} 可以区分"仍在外层作用域内"（递减）与"作用域已加入事务"
@@ -151,12 +162,7 @@ public final class SpringTransactionManager implements TransactionManager {
         try {
             // 独立事务由 commit()/rollback() 清理；加入外层时需要确保外层完成也能清理状态。
             if (!txStatus.isNewTransaction() && TransactionSynchronizationManager.isSynchronizationActive()) {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int completionStatus) {
-                        status.remove();
-                    }
-                });
+                TransactionSynchronizationManager.registerSynchronization(cleanupSynchronization);
             }
             return connection(dataSource);
         } catch (RuntimeException | Error e) {

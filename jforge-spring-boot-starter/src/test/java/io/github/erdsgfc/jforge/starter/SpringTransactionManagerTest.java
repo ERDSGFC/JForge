@@ -310,6 +310,21 @@ class SpringTransactionManagerTest {
         assertEquals(1, repo.count());
     }
 
+    /** 同一外层事务中的多次 ORM 调用应复用完成钩子，并在外层完成时清理状态。 */
+    @Test
+    void repeatedJoinsReuseCompletionHook() {
+        TransactionStatus outer = txManager.getTransaction(new DefaultTransactionDefinition());
+        try {
+            repo.execute(conn -> null);
+            repo.execute(conn -> null);
+            repo.beginTransaction();
+            assertEquals(1, TransactionSynchronizationManager.getSynchronizations().size());
+        } finally {
+            txManager.rollback(outer);
+        }
+        assertFalse(repo.isTransactionActive(), "the shared completion hook must clear the status");
+    }
+
     @Test
     void runWithoutReturnValue() {
         repo.run(conn -> {
