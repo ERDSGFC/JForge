@@ -1,5 +1,10 @@
 package io.github.erdsgfc.jforge.core;
 
+import io.github.erdsgfc.jforge.core.function.ConnectionCallback;
+import io.github.erdsgfc.jforge.core.function.ConnectionParamCallback;
+import io.github.erdsgfc.jforge.core.function.ConnectionParamRunnable;
+import io.github.erdsgfc.jforge.core.function.ConnectionRunnable;
+
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.function.Consumer;
