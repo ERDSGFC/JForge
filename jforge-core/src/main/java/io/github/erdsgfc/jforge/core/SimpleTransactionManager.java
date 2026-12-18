@@ -154,6 +154,12 @@ public final class SimpleTransactionManager implements TransactionManager {
         }
     }
 
+    /** 内置提交逻辑已处理 rollback-only，直接复用以省去重复的线程状态查询。 */
+    @Override
+    public void complete() {
+        commit();
+    }
+
     @Override
     public void commit() {
         State s = state.get();

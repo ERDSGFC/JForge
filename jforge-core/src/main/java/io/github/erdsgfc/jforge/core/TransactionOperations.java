@@ -57,6 +57,15 @@ public interface TransactionOperations {
      */
     void commit();
 
+    /** 正常完成当前活动事务，已标记为 rollback-only 时回滚，否则提交。 */
+    default void completeTransaction() {
+        if (isRollbackOnly()) {
+            rollback();
+        } else {
+            commit();
+        }
+    }
+
     /**
      * 回滚当前活动事务并释放其连接。
      *
@@ -440,13 +449,7 @@ public interface TransactionOperations {
         Connection conn = beginTransaction();
         try {
             T result = callback.doInConnection(conn);
-            if (isRollbackOnly()) {
-                // 回调(或外层 Spring 事务)把事务标记为 rollback-only 以在不抛出异常的情况下
-                // 中止:回滚,但仍正常返回回调的结果。
-                rollback();
-            } else {
-                commit();
-            }
+            completeTransaction();
             return result;
         } catch (SQLException e) {
             // 包装回调的 JDBC 失败,与 ORM 的"无受检异常"契约一致;保留 JDBC 错误消息作为上下文。

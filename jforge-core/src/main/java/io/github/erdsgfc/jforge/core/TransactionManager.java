@@ -40,6 +40,15 @@ public interface TransactionManager {
     /** 提交当前活动事务。 */
     void commit();
 
+    /** 正常完成当前事务，已标记为 rollback-only 时回滚，否则提交。 */
+    default void complete() {
+        if (isRollbackOnly()) {
+            rollback();
+        } else {
+            commit();
+        }
+    }
+
     /** 回滚当前活动事务。 */
     void rollback();
 

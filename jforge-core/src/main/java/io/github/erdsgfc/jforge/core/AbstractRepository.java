@@ -61,6 +61,11 @@ public abstract class AbstractRepository implements TransactionOperations {
     }
 
     @Override
+    public final void completeTransaction() {
+        transactionManager.complete();
+    }
+
+    @Override
     public final void rollback() {
         transactionManager.rollback();
     }
