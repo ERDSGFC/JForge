@@ -198,8 +198,8 @@ public interface TransactionOperations {
      * @throws JForgeException 若事务无法开启、提交或回滚，或代码体抛出 SQLException
      */
     default <P> void run(P param, ConnectionParamRunnable<P> runnable) {
-        execute(param, (conn, p) -> {
-            runnable.doInConnection(conn, p);
+        execute(conn -> {
+            runnable.doInConnection(conn, param);
             return null;
         });
     }
@@ -232,8 +232,8 @@ public interface TransactionOperations {
      * @throws JForgeException 若事务无法开启、提交或回滚，或仓库调用失败
      */
     default <P> void run(P param, Consumer<P> consumer) {
-        execute(param, (ignored, p) -> {
-            consumer.accept(p);
+        execute(ignored -> {
+            consumer.accept(param);
             return null;
         });
     }
