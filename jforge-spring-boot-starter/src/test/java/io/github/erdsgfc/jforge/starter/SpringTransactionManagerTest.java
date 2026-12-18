@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -168,6 +169,11 @@ class SpringTransactionManagerTest {
             assertEquals(1, ds.getHikariPoolMXBean().getActiveConnections(),
                     "the scope must borrow exactly one connection");
             repo.save(repo.createEntity().name("s1").age(1));
+            repo.executeWithoutTransaction(nested -> {
+                assertSame(conn, nested, "nested scopes must reuse the outer scope connection");
+                return null;
+            });
+            assertEquals(1, ds.getHikariPoolMXBean().getActiveConnections());
             repo.save(repo.createEntity().name("s2").age(2));
             assertFalse(repo.isTransactionActive(), "a scope is not a transaction");
             return null;
@@ -199,6 +205,32 @@ class SpringTransactionManagerTest {
         assertEquals(0, ds.getHikariPoolMXBean().getActiveConnections());
         assertFalse(TransactionSynchronizationManager.hasResource(ds),
                 "the scope must not have unbound the transaction's connection");
+    }
+
+    /** 其他数据源上的连接作用域应独立借还连接，并保留当前 Spring 事务的连接。 */
+    @Test
+    void scopeWithDifferentDataSourceIsIndependent() throws SQLException {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl("jdbc:h2:mem:orm_scope_other;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE");
+        try (HikariDataSource other = new HikariDataSource(config)) {
+            SpringTransactionManager manager = new SpringTransactionManager(txManager);
+            TransactionStatus outer = txManager.getTransaction(new DefaultTransactionDefinition());
+            try {
+                Connection conn = manager.beginScope(other);
+                try {
+                    assertTrue(conn.getAutoCommit());
+                    assertTrue(TransactionSynchronizationManager.hasResource(other));
+                    assertEquals(1, other.getHikariPoolMXBean().getActiveConnections());
+                } finally {
+                    manager.endScope(other);
+                }
+                assertFalse(TransactionSynchronizationManager.hasResource(other));
+                assertTrue(TransactionSynchronizationManager.hasResource(ds));
+                assertEquals(0, other.getHikariPoolMXBean().getActiveConnections());
+            } finally {
+                txManager.rollback(outer);
+            }
+        }
     }
 
     @Test

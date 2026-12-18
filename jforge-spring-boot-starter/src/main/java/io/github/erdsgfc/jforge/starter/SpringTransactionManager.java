@@ -271,16 +271,12 @@ public final class SpringTransactionManager implements TransactionManager {
      */
     @Override
     public Connection beginScope(DataSource dataSource) {
-        if (TransactionSynchronizationManager.isActualTransactionActive()
-                && TransactionSynchronizationManager.hasResource(dataSource)) {
-            // 活动 Spring 事务拥有该数据源的连接：作用域是 no-op——
-            // 因此 endScope() 也是 no-op。
-            return DataSourceUtils.getConnection(dataSource);
-        }
         if (TransactionSynchronizationManager.hasResource(dataSource)) {
-            // 没有活动事务但已绑定 holder：本线程上有外层作用域。
-            // 复用其连接并计数嵌套。
-            scopeDepth.set(scopeDepth.get() + 1);
+            if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+                // 没有活动事务但已绑定 holder：复用外层作用域的连接并计数嵌套。
+                scopeDepth.set(scopeDepth.get() + 1);
+            }
+            // 活动事务的连接由 Spring 管理，无需记录作用域深度。
             return DataSourceUtils.getConnection(dataSource);
         }
         try {
