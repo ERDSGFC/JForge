@@ -16,7 +16,9 @@ import java.sql.Statement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -58,6 +60,13 @@ class TransactionTest {
     @AfterEach
     void tearDown() {
         ds.close();
+    }
+
+    /** 同一门面的缓存命中应返回原实例，不同门面仍保持实例隔离。 */
+    @Test
+    void sameFacadeCachesRepositoryInstances() {
+        assertSame(repo, jforge.repository(UserRepository.class));
+        assertNotSame(repo, new JForge(ds).repository(UserRepository.class));
     }
 
     @Test

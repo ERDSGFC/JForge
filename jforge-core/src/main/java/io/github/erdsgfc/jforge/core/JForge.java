@@ -71,6 +71,10 @@ public final class JForge {
      */
     @SuppressWarnings("unchecked")
     public <T> T repository(Class<T> type) {
+        Object cached = repositories.get(type);
+        if (cached != null) {
+            return (T) cached;
+        }
         return (T) repositories.computeIfAbsent(type, t -> {
             Object repo = Repositories.create(t, dataSource, transactionManager);
             if (LOG.isDebugEnabled()) {
