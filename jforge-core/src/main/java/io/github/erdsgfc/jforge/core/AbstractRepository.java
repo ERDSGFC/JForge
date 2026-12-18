@@ -52,8 +52,7 @@ public abstract class AbstractRepository implements TransactionOperations {
 
     @Override
     public final Connection beginTransaction() {
-        transactionManager.begin(dataSource);
-        return getConnection();
+        return transactionManager.begin(dataSource);
     }
 
     @Override

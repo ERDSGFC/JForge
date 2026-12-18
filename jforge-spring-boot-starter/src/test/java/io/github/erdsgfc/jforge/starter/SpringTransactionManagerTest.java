@@ -9,10 +9,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Savepoint;
@@ -24,6 +26,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * {@link SpringTransactionManager} 的集成测试：ORM 的编程式事务 API 通过 Spring 的
@@ -109,6 +115,23 @@ class SpringTransactionManagerTest {
 
         assertFalse(repo.isTransactionActive());
         assertEquals(0, repo.count());
+    }
+
+    /** 事务已开启但连接获取失败时，必须回滚并清除线程绑定的状态。 */
+    @Test
+    void beginRollsBackWhenConnectionCannotBeObtained() throws SQLException {
+        PlatformTransactionManager delegate = mock(PlatformTransactionManager.class);
+        TransactionStatus txStatus = mock(TransactionStatus.class);
+        when(delegate.getTransaction(any(TransactionDefinition.class))).thenReturn(txStatus);
+        DataSource failingDataSource = mock(DataSource.class);
+        when(failingDataSource.getConnection()).thenThrow(new SQLException("connection unavailable"));
+        SpringTransactionManager manager = new SpringTransactionManager(delegate);
+
+        JForgeException failure = assertThrows(JForgeException.class, () -> manager.begin(failingDataSource));
+
+        assertEquals(JForgeException.Code.CONNECTION, failure.code());
+        verify(delegate).rollback(txStatus);
+        assertFalse(manager.isActive());
     }
 
     @Test

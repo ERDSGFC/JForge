@@ -29,8 +29,13 @@ public interface TransactionManager {
      */
     void release(Connection conn, DataSource dataSource);
 
-    /** 开启一个新事务。 */
-    void begin(DataSource dataSource);
+    /**
+     * 开启一个新事务并返回事务绑定的连接，由 {@link #commit()} 或 {@link #rollback()} 管理其生命周期。
+     *
+     * @param dataSource 事务所属的数据源
+     * @return 事务绑定的连接，调用方不得直接关闭
+     */
+    Connection begin(DataSource dataSource);
 
     /** 提交当前活动事务。 */
     void commit();

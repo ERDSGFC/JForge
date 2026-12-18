@@ -118,8 +118,8 @@ public final class SpringTransactionManager implements TransactionManager {
     }
 
     /**
-     * 开始一个新事务。此处不使用数据源参数——被包装的 {@link PlatformTransactionManager}
-     * 已经知道自己的数据源，Spring 在首次使用时通过 {@link DataSourceUtils} 解析连接。
+     * 开始事务并返回事务绑定的连接。被包装的 {@link PlatformTransactionManager}
+     * 负责开启事务，通过 {@link DataSourceUtils} 解析给定数据源上的事务连接。
      *
      * <p>使用 {@code PROPAGATION_REQUIRED}：当本线程已有活动 Spring 事务（如
      * {@code @Transactional} 服务方法）时，该调用加入它，随后的 {@code commit()/rollback()}
@@ -130,11 +130,12 @@ public final class SpringTransactionManager implements TransactionManager {
      * （未调用 {@code commit()/rollback()}）的事务不会遗留过期状态：没有该钩子，
      * 同一个池化线程下次开启事务时会误报 "already active"。</p>
      *
-     * @param dataSource 事务所属的数据源（未使用）
-     * @throws JForgeException 如果本线程已有活动事务，或无法开始事务
+     * @param dataSource 事务所属的数据源
+     * @return 事务绑定的连接，调用方不得直接关闭
+     * @throws JForgeException 如果本线程已有活动事务，或无法开始事务、获取连接
      */
     @Override
-    public void begin(DataSource dataSource) {
+    public Connection begin(DataSource dataSource) {
         if (status.get() != null) {
             throw new JForgeException(JForgeException.Code.TRANSACTION, "A transaction is already active on this thread");
         }
@@ -144,16 +145,27 @@ public final class SpringTransactionManager implements TransactionManager {
         } catch (RuntimeException e) {
             throw new JForgeException(JForgeException.Code.TRANSACTION, "Cannot begin transaction", e);
         }
-        // getTransaction 之后同步机制立即可用（Spring 已初始化它们），因此注册是安全的。
-        // 无论 Spring 事务以何种方式结束——即使调用方从未调用 commit()/rollback()——
-        // 该钩子都会在事务完成时清除我们的状态。
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCompletion(int completionStatus) {
-                    status.remove();
-                }
-            });
+        try {
+            // getTransaction 之后同步机制立即可用（Spring 已初始化它们），因此注册是安全的。
+            // 无论 Spring 事务以何种方式结束——即使调用方从未调用 commit()/rollback()——
+            // 该钩子都会在事务完成时清除我们的状态。
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int completionStatus) {
+                        status.remove();
+                    }
+                });
+            }
+            return connection(dataSource);
+        } catch (RuntimeException | Error e) {
+            // 开启事务后获取连接失败，回滚已开启或已加入的事务，避免遗留状态。
+            try {
+                rollback();
+            } catch (RuntimeException rollbackFailure) {
+                e.addSuppressed(rollbackFailure);
+            }
+            throw e;
         }
     }
 

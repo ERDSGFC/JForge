@@ -397,6 +397,32 @@ public interface TransactionOperations {
         });
     }
 
+    /**
+     * 共享的连接作用域生命周期——每个 {@code executeWithoutTransaction}/
+     * {@code runWithoutTransaction} 变体背后唯一的借用/归还语义实现:借用一个连接、
+     * 执行工作体,并在 {@code finally} 中归还连接池——无论成功还是失败。auto-commit
+     * 保持开启(无原子性);工作体的 {@link SQLException} 包装为 {@link JForgeException}。
+     *
+     * @param callback 在共享连接上执行的工作
+     * @param <T>      回调的返回类型
+     * @return 回调的结果
+     * @throws JForgeException 若无法获取连接,或回调抛出 {@link SQLException}
+     */
+    private <T> T inScope(ConnectionCallback<T> callback) {
+        Connection conn = beginConnectionScope();
+        try {
+            return callback.doInConnection(conn);
+        } catch (SQLException e) {
+            // 与 execute() 契约一致:回调的 JDBC 失败包装为 JForgeException。
+            // 作用域连接仍由 finally 块归还连接池。
+            throw new JForgeException(
+                    JForgeException.Code.SQL,
+                    "Connection scope failed" + (e.getMessage() != null ? ": " + e.getMessage() : ""), e);
+        } finally {
+            endConnectionScope();
+        }
+    }
+
     // ---- 私有核心:每个族只有一处生命周期逻辑 --------------------------------
 
     /**
@@ -433,32 +459,6 @@ public interface TransactionOperations {
             // "无活动事务"错误掩盖原始异常。
             rollbackQuietly();
             throw ex;
-        }
-    }
-
-    /**
-     * 共享的连接作用域生命周期——每个 {@code executeWithoutTransaction}/
-     * {@code runWithoutTransaction} 变体背后唯一的借用/归还语义实现:借用一个连接、
-     * 执行工作体,并在 {@code finally} 中归还连接池——无论成功还是失败。auto-commit
-     * 保持开启(无原子性);工作体的 {@link SQLException} 包装为 {@link JForgeException}。
-     *
-     * @param callback 在共享连接上执行的工作
-     * @param <T>      回调的返回类型
-     * @return 回调的结果
-     * @throws JForgeException 若无法获取连接,或回调抛出 {@link SQLException}
-     */
-    private <T> T inScope(ConnectionCallback<T> callback) {
-        Connection conn = beginConnectionScope();
-        try {
-            return callback.doInConnection(conn);
-        } catch (SQLException e) {
-            // 与 execute() 契约一致:回调的 JDBC 失败包装为 JForgeException。
-            // 作用域连接仍由 finally 块归还连接池。
-            throw new JForgeException(
-                    JForgeException.Code.SQL,
-                    "Connection scope failed" + (e.getMessage() != null ? ": " + e.getMessage() : ""), e);
-        } finally {
-            endConnectionScope();
         }
     }
 

@@ -116,7 +116,7 @@ public final class SimpleTransactionManager implements TransactionManager {
     }
 
     @Override
-    public void begin(DataSource dataSource) {
+    public Connection begin(DataSource dataSource) {
         State s = state.get();
         if (s != null && s.tx != null) {
             throw new JForgeException(JForgeException.Code.TRANSACTION, "A transaction is already active on this thread");
@@ -139,6 +139,7 @@ public final class SimpleTransactionManager implements TransactionManager {
             s.tx = new TxState(dataSource, conn);
             // 参数化占位符:仅 DEBUG 启用时才格式化,热路径零成本。
             LOG.debug("Transaction begun on {}", dataSource);
+            return conn;
         } catch (SQLException e) {
             // setAutoCommit 失败时，已取得的连接不能泄漏：先关闭再重抛，
             // 否则连接池会永久少一个连接。
