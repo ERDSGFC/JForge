@@ -1,5 +1,6 @@
 package io.github.erdsgfc.jforge.processor;
 
+import io.github.erdsgfc.jforge.annotation.Table;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -77,12 +78,14 @@ class CompilationHelperTest {
 
     @Test
     void compilesAnnotationSourceFromModulePath(@TempDir Path tempDir) throws Exception {
-        Path annotationClasses = findRuntimeEntry("jforge-annotation", "target", "classes");
+        // Reactor 提供的注解模块可能是编译输出目录，也可能是打包后的 JAR。
+        Path annotationEntry = Path.of(Table.class.getProtectionDomain().getCodeSource()
+                .getLocation().toURI()).toAbsolutePath().normalize();
         Path jspecifyJar = findRuntimeEntryWithPrefix("jspecify-");
         List<String> classpath = runtimeClasspath().stream()
                 .filter(entry -> {
                     Path path = Path.of(entry).toAbsolutePath().normalize();
-                    return !path.equals(annotationClasses) && !path.equals(jspecifyJar);
+                    return !path.equals(annotationEntry) && !path.equals(jspecifyJar);
                 })
                 .toList();
 
@@ -96,7 +99,7 @@ class CompilationHelperTest {
                         }
                         """,
                 classpath,
-                List.of(annotationClasses.toString(), jspecifyJar.toString()),
+                List.of(annotationEntry.toString(), jspecifyJar.toString()),
                 tempDir.resolve("classes"),
                 new NoOpProcessor());
 
@@ -106,17 +109,6 @@ class CompilationHelperTest {
     private static List<String> runtimeClasspath() {
         return List.of(System.getProperty("java.class.path")
                 .split(java.io.File.pathSeparator));
-    }
-
-    private static Path findRuntimeEntry(String... pathSuffix) {
-        Path suffix = Path.of(pathSuffix[0], java.util.Arrays.copyOfRange(pathSuffix, 1,
-                pathSuffix.length));
-        return runtimeDependencyEntries().stream()
-                .map(Path::of)
-                .map(path -> path.toAbsolutePath().normalize())
-                .filter(path -> path.endsWith(suffix))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("运行依赖中找不到: " + suffix));
     }
 
     private static Path findRuntimeEntryWithPrefix(String fileNamePrefix) {
