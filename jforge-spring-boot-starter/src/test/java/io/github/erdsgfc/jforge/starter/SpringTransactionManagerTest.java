@@ -100,6 +100,8 @@ class SpringTransactionManagerTest {
     void manualBeginCommitPersists() {
         repo.beginTransaction();
         assertTrue(repo.isTransactionActive());
+        assertTrue(TransactionSynchronizationManager.getSynchronizations().isEmpty(),
+                "an independently started transaction should not register a cleanup hook");
         repo.save(repo.createEntity().name("manual").age(3));
         repo.commit();
 
@@ -296,6 +298,8 @@ class SpringTransactionManagerTest {
         TransactionStatus outer = txManager.getTransaction(new DefaultTransactionDefinition());
         repo.beginTransaction();               // 加入外层事务，存储状态
         assertTrue(repo.isTransactionActive());
+        assertEquals(1, TransactionSynchronizationManager.getSynchronizations().size(),
+                "a participating transaction must register a cleanup hook");
         txManager.commit(outer);               // 外层完成；ORM 状态必须被清除
 
         assertFalse(repo.isTransactionActive(), "stale status must be cleared by the completion hook");

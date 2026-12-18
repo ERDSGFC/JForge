@@ -36,8 +36,8 @@ import java.sql.SQLException;
  *       而不是新开一个。</li>
  * </ul>
  * 线程绑定的 {@link TransactionStatus} 复刻了 {@code SimpleTransactionManager} 的
- * 连接所有权模型：{@code beginTransaction()} 没有配对的 {@code commit()/rollback()}
- * 会在线程上遗留状态（与遗留事务契约相同，最好通过 {@code execute} 模板避免）。</p>
+ * 连接所有权模型：独立事务需通过 {@code commit()/rollback()} 完成，加入外层 Spring 事务时
+ * 也可以由外层事务完成钩子清理状态（通常通过 {@code execute} 模板管理事务）。</p>
  */
 public final class SpringTransactionManager implements TransactionManager {
 
@@ -126,9 +126,10 @@ public final class SpringTransactionManager implements TransactionManager {
      * 变为 no-op 或 rollback-only 标记。嵌套的 ORM 级 begin（没有中间 commit/rollback
      * 的又一次 {@code begin}）被拒绝。</p>
      *
-     * <p>注册事务完成钩子，使手动开始但交由外层 Spring {@code @Transactional} 边界结束
+     * <p>仅在加入外层事务时注册事务完成钩子，使手动开始但交由外层 Spring {@code @Transactional} 边界结束
      * （未调用 {@code commit()/rollback()}）的事务不会遗留过期状态：没有该钩子，
-     * 同一个池化线程下次开启事务时会误报 "already active"。</p>
+     * 同一个池化线程下次开启事务时会误报 "already active"。独立事务由 {@code commit()/rollback()}
+     * 的 {@code finally} 清理状态。</p>
      *
      * @param dataSource 事务所属的数据源
      * @return 事务绑定的连接，调用方不得直接关闭
@@ -139,17 +140,17 @@ public final class SpringTransactionManager implements TransactionManager {
         if (status.get() != null) {
             throw new JForgeException(JForgeException.Code.TRANSACTION, "A transaction is already active on this thread");
         }
+        TransactionStatus txStatus;
         try {
-            status.set(delegate.getTransaction(DEFINITION));
+            txStatus = delegate.getTransaction(DEFINITION);
+            status.set(txStatus);
             LOG.debug("Transaction begun");
         } catch (RuntimeException e) {
             throw new JForgeException(JForgeException.Code.TRANSACTION, "Cannot begin transaction", e);
         }
         try {
-            // getTransaction 之后同步机制立即可用（Spring 已初始化它们），因此注册是安全的。
-            // 无论 Spring 事务以何种方式结束——即使调用方从未调用 commit()/rollback()——
-            // 该钩子都会在事务完成时清除我们的状态。
-            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            // 独立事务由 commit()/rollback() 清理；加入外层时需要确保外层完成也能清理状态。
+            if (!txStatus.isNewTransaction() && TransactionSynchronizationManager.isSynchronizationActive()) {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void afterCompletion(int completionStatus) {
