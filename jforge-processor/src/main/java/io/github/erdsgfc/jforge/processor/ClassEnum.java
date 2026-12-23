@@ -5,7 +5,7 @@ import com.palantir.javapoet.ClassName;
 public enum ClassEnum {
 
     BASE_REPOSITORY("io.github.erdsgfc.jforge.core", "BaseRepository"),
-    BASE_REPOSITORY_FACTORY("io.github.erdsgfc.jforge.core.generated", "Repositories"),
+    REPOSITORY_MODULE("io.github.erdsgfc.jforge.core", "RepositoryModule"),
     TRANSACTION_MANAGER("io.github.erdsgfc.jforge.core", "TransactionManager"),
     ABSTRACT_REPOSITORY("io.github.erdsgfc.jforge.core", "AbstractRepository"),
     ORM_EXCEPTION("io.github.erdsgfc.jforge.core", "JForgeException"),

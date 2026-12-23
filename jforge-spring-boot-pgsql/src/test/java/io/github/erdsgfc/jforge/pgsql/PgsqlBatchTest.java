@@ -25,7 +25,7 @@ class PgsqlBatchTest extends PgsqlTestSupport {
     @BeforeEach
     void setUp() throws SQLException {
         createTable("pg_batch_users", "id BIGSERIAL PRIMARY KEY, user_name VARCHAR(100)");
-        jforge = new JForge(dataSource());
+        jforge = new JForge(dataSource(), new JForgeRepositories());
         repo = jforge.repository(BatchPgUserRepository.class);
     }
 

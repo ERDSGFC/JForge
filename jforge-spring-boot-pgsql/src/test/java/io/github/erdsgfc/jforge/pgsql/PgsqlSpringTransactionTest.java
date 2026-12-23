@@ -61,7 +61,7 @@ class PgsqlSpringTransactionTest extends PgsqlTestSupport {
 
         @Bean
         PgUserRepository pgUserRepository(DataSource dataSource, SpringTransactionManager ormTxManager) {
-            return new JForge(dataSource, ormTxManager).repository(PgUserRepository.class);
+            return new JForge(dataSource, ormTxManager, new JForgeRepositories()).repository(PgUserRepository.class);
         }
 
         @Bean

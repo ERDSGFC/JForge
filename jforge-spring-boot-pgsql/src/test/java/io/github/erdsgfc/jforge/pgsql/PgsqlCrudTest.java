@@ -28,7 +28,7 @@ class PgsqlCrudTest extends PgsqlTestSupport {
     @BeforeEach
     void setUp() throws SQLException {
         createPgUsersTable();
-        jforge = new JForge(dataSource());
+        jforge = new JForge(dataSource(), new JForgeRepositories());
         repo = jforge.repository(PgUserRepository.class);
     }
 

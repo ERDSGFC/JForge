@@ -58,7 +58,8 @@ class SpringTransactionManagerTest {
         }
         txManager = new DataSourceTransactionManager(ds);
         // 新架构:管理器经 JForge 实例传入生成实现(构造器注入),无全局状态。
-        repo = new JForge(ds, new SpringTransactionManager(txManager)).repository(TestUserRepository.class);
+        repo = new JForge(ds, new SpringTransactionManager(txManager), new JForgeRepositories())
+                .repository(TestUserRepository.class);
     }
 
     @AfterEach

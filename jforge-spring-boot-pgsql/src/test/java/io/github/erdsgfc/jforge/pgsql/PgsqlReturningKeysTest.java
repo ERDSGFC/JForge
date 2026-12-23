@@ -25,7 +25,7 @@ class PgsqlReturningKeysTest extends PgsqlTestSupport {
     void setUp() throws SQLException {
         createPgUsersTable();
         createTable("pg_auto_id_users", "id BIGSERIAL PRIMARY KEY, user_name VARCHAR(100), age INT");
-        jforge = new JForge(dataSource());
+        jforge = new JForge(dataSource(), new JForgeRepositories());
     }
 
     /** RETURNING 路径：save 单语句拿生成键并回写。 */

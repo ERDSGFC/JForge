@@ -71,7 +71,7 @@ class SpringTransactionControlTest {
 
         @Bean
         TestUserRepository testUserRepository(DataSource dataSource, SpringTransactionManager ormTxManager) {
-            return new JForge(dataSource, ormTxManager).repository(TestUserRepository.class);
+            return new JForge(dataSource, ormTxManager, new JForgeRepositories()).repository(TestUserRepository.class);
         }
 
         @Bean

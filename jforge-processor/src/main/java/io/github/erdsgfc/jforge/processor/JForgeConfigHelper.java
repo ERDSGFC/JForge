@@ -102,6 +102,12 @@ public final class JForgeConfigHelper {
         return config != null && config.springBeans();
     }
 
+    /** 模块工厂类全限定名覆盖（默认空串 = 按非 Spring {@code @Dao} 的公共根包推导）。 */
+    public String repositoriesClass(Element element) {
+        JForgeConfig config = configFor(element);
+        return config != null ? config.repositoriesClass() : "";
+    }
+
     /** 生成的仓库实现是否输出 SQL 日志(默认 {@code false})。 */
     public boolean logSql(Element element) {
         JForgeConfig config = configFor(element);

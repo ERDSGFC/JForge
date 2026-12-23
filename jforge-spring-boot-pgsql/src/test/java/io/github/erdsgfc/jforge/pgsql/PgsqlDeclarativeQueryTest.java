@@ -25,7 +25,7 @@ class PgsqlDeclarativeQueryTest extends PgsqlTestSupport {
     @BeforeEach
     void setUp() throws SQLException {
         createPgUsersTable();
-        jforge = new JForge(dataSource());
+        jforge = new JForge(dataSource(), new JForgeRepositories());
         repo = jforge.repository(PgUserRepository.class);
         repo.save(repo.createEntity().userName("qin").age(25).order(1).city("shanghai").street("nanjing"));
         repo.save(repo.createEntity().userName("lu").age(10).order(2).city("beijing").street("wangfujing"));
