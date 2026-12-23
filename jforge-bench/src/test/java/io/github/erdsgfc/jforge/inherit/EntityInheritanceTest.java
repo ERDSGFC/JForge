@@ -15,6 +15,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /** 实体接口继承父接口时，父接口属性参与映射的集成测试。 */
 class EntityInheritanceTest {
@@ -35,7 +36,7 @@ class EntityInheritanceTest {
                     "age INT," +
                     "created_at TIMESTAMP)");
         }
-        repo = new JForge(ds).repository(UserRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(UserRepository.class);
     }
 
     @AfterEach

@@ -66,7 +66,7 @@ public interface UserRepository extends BaseRepository<UserEntity, Long> {
 }
 
 // 3. 使用（Repositories 工厂编译期生成）
-JForge jforge = new JForge(dataSource);
+JForge jforge = new JForge(dataSource, new MyAppRepositories()); // 显式注册模块工厂（零反射）
 UserRepository repo = jforge.repository(UserRepository.class);
 UserEntity user = repo.save(repo.createEntity().name("qin").age(25));
 UserEntity found = repo.findById(1L);
@@ -74,7 +74,7 @@ repo.update(found);
 repo.deleteById(1L);
 ```
 
-**统一门面 `JForge`**（`jforge-core`）：持有 `DataSource` 与 `TransactionManager`（`private final`，利于 JIT）并缓存全部仓库——`new JForge(ds).repository(UserRepository.class)` 每次返回同一实例。仓库创建由注解处理器生成的**固定包** `io.github.erdsgfc.jforge.generated.Repositories` 承担（`create(Class, DataSource, TransactionManager)` 按类型分发）；框架 jar 自带同包同名空壳占位类，用户 target/classes 的真实实现按 Java 类加载优先级覆盖占位。注意：固定包单例要求**所有 `@Dao` 在同一编译单元**（main 与 test 分开放置会各生成部分集并互相遮蔽）。
+**统一门面 `JForge`**（`jforge-core`）：持有 `DataSource` 与 `TransactionManager`（`private final`，利于 JIT）并缓存全部仓库——`new JForge(ds, new XxxRepositories()).repository(UserRepository.class)` 每次返回同一实例。仓库创建分发现已改为**每编译单元生成唯一命名的 `RepositoryModule` 模块工厂 + 显式注册**（默认 `<非 Spring @Dao 公共根包>.JForgeRepositories`，只含 `springBeans = false` 的仓库；`JForge.builder(ds).add(...)` 支持多模块；零反射、无类路径覆盖，`springBeans = true` 由 Spring 注入）。
 
 **抽象父类 `AbstractRepository`**（`jforge-core`）：`implements TransactionOperations`，持有 `protected final` `DataSource`/`TransactionManager` 字段，提供 `protected final getConnection()/releaseConnection()` + 8 个 `final` 事务/作用域方法。生成的 `XxxRepository_Impl` 继承它，只保留实体特定代码（SQL 常量、`mapRow`、`countById`、13 个 CRUD、`@Query`）——生成代码量减少约 1/4（仓库多时编译更快）、连接/事务逻辑框架统一维护、字节码不重复；管理器经 `JForge` 门面**构造器注入**（实例传递，无全局单例），`private final` 字段利于 JIT 内联，`SimpleTransactionManager` 单 ThreadLocal 槽位（实测 findById +2.2%，见 `BENCHMARK_RESULTS.md` Run ORM-2）。
 
@@ -117,7 +117,7 @@ if (repo.isTransactionActive()) { ... }
 
 前置条件：
 - 应用已有 `DataSource` 与 `PlatformTransactionManager` bean（典型做法：依赖 `spring-boot-starter-jdbc`，由 `DataSourceAutoConfiguration` + `DataSourceTransactionManagerAutoConfiguration` 自动配置）
-- 仓库用**同一个** `DataSource` 经门面创建（`new JForge(ds).repository(XxxRepository.class)`）
+- 仓库用**同一个** `DataSource` 经门面创建（`new JForge(ds, new XxxRepositories()).repository(XxxRepository.class)`）
 - starter 的自动配置注册 `SpringTransactionManager` bean（`OrmTransactionAutoConfiguration`，经 `AutoConfiguration.imports` 发现），**经 `@Autowired` 构造器注入生成的仓库实现**（`springBeans=true` 时）
 
 **为什么能 join**：仓库持有的 `transactionManager` 字段就是 Spring 包装器——其 `connection(ds)`/`release(conn, ds)` 委托 `DataSourceUtils.getConnection(ds)`/`releaseConnection`；Spring 通过 `TransactionSynchronizationManager` 把事务连接绑定到当前线程，所以以下三种方式激活的事务，仓库操作自动复用同一连接：
@@ -143,7 +143,7 @@ catch (Exception e) { txManager.rollback(s); throw e; }
 
 ORM 自身的 `repo.execute(...)` / `beginTransaction()` 与上述方式**可混用且正确组合**：在 Spring 事务内调用会 join（`PROPAGATION_REQUIRED`），不会开新事务。
 
-**仓库自动注入**：`@JForgeConfig(springBeans = true)`（`jforge-annotation`，由 `OrmConfig` 改名，**全局配置**——任意位置标注，合并后对全部仓库生效）生成的 `XxxRepository_Impl` 标 `@Repository` + `@Autowired` 构造器并去掉 `final`，Spring 组件扫描自动注册为 bean——无需手写 `Repositories.createXxxRepository`。处理器在 `@SupportedAnnotationTypes` 声明 `@JForgeConfig`；仅用字符串形式的 Spring 类名生成注解，核心模块无 Spring 依赖。
+**仓库自动注入**：`@JForgeConfig(springBeans = true)`（`jforge-annotation`，由 `OrmConfig` 改名，**全局配置**——任意位置标注，合并后对全部仓库生效）生成的 `XxxRepository_Impl` 标 `@Repository` + `@Autowired` 构造器并去掉 `final`，Spring 组件扫描自动注册为 bean——无需手写模块工厂注册（全部仓库为 Spring bean 时也不生成模块工厂）。处理器在 `@SupportedAnnotationTypes` 声明 `@JForgeConfig`；仅用字符串形式的 Spring 类名生成注解，核心模块无 Spring 依赖。
 
 测试覆盖：`SpringTransactionControlTest`（三种机制提交/回滚端到端）、`OrmTransactionAutoConfigurationTest`（自动配置注册 + imports 文件发现）、`SpringTransactionManagerTest`（包装器单元集成）。
 
@@ -163,7 +163,7 @@ ORM 自身的 `repo.execute(...)` / `beginTransaction()` 与上述方式**可混
 
 ## 阶段状态
 
-- ✅ **Repository 架构重构**（原 Phase 1/1.5 全部替换）：实体接口 + @Dao 仓库 + 编译期生成（CRUD 13 方法 + @Query + DTO 投影 + Repositories 工厂；只处理 @Dao，实体 impl 经仓库类型参数定位并生成）
+- ✅ **Repository 架构重构**（原 Phase 1/1.5 全部替换）：实体接口 + @Dao 仓库 + 编译期生成（CRUD 13 方法 + @Query + DTO 投影 + 模块工厂 `RepositoryModule`；只处理 @Dao，实体 impl 经仓库类型参数定位并生成）
 - ✅ **基准验证**：ORM vs 裸 JDBC 全部达标
 - ✅ **编程式事务**：`BaseRepository` 继承 `TransactionOperations`（begin/commit/rollback/isTransactionActive + `execute` 模板）；ThreadLocal 共享、跨仓库原子；`@Transactional` 注解已移除（项目不做声明式事务）
 - ✅ **Spring Starter 接入**（`jforge-spring-boot-starter`）：自动配置注册 `SpringTransactionManager` bean（包装 `PlatformTransactionManager`，经 `AutoConfiguration.imports` 发现），**经 `@Autowired` 构造器注入生成的仓库实现**——无全局单例，`execute`/`beginTransaction` 经注入的包装器 join 外部 Spring 事务；`@Transactional` 声明式能力由 Spring 提供；自动配置测试 + 集成测试全绿（依赖 Spring Boot 3.5.6 BOM，仅该模块引入）

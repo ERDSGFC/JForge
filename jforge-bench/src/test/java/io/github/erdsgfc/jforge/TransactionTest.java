@@ -53,7 +53,7 @@ class TransactionTest {
                     "created_at TIMESTAMP," +
                     "updated_at TIMESTAMP)");
         }
-        jforge = new JForge(ds);
+        jforge = new JForge(ds, new JForgeRepositories());
         repo = jforge.repository(UserRepository.class);
     }
 
@@ -66,7 +66,7 @@ class TransactionTest {
     @Test
     void sameFacadeCachesRepositoryInstances() {
         assertSame(repo, jforge.repository(UserRepository.class));
-        assertNotSame(repo, new JForge(ds).repository(UserRepository.class));
+        assertNotSame(repo, new JForge(ds, new JForgeRepositories()).repository(UserRepository.class));
     }
 
     @Test
@@ -154,7 +154,7 @@ class TransactionTest {
         // 不同门面 = 不同 TransactionManager 实例 → 线程事务互相隔离
         // (新架构与旧全局单例的关键差异:事务共享范围从"全局"收窄到"同门面")。
         io.github.erdsgfc.jforge.benchmark.UserRepository isolatedRepo =
-                new JForge(ds).repository(io.github.erdsgfc.jforge.benchmark.UserRepository.class);
+                new JForge(ds, new JForgeRepositories()).repository(io.github.erdsgfc.jforge.benchmark.UserRepository.class);
 
         repo.beginTransaction();
         isolatedRepo.save(isolatedRepo.createEntity().name("isolated").age(7));

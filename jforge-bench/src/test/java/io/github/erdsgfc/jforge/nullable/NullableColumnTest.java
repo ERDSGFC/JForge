@@ -17,6 +17,7 @@ import java.sql.Statement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /** 列空性（wasNull 映射）的集成测试：可空列 NULL 读回 null，基本类型读 0。 */
 class NullableColumnTest {
@@ -38,7 +39,7 @@ class NullableColumnTest {
                     "age INT," +
                     "score INT)");
         }
-        repo = new JForge(ds).repository(NullableUserRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(NullableUserRepository.class);
     }
 
     @AfterEach

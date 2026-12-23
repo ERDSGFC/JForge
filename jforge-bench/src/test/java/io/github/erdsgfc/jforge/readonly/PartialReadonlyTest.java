@@ -15,6 +15,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /** 部分只读实体（只读 id + 可写字段）的集成测试：save 回写走强转到嵌套类的路径。 */
 class PartialReadonlyTest {
@@ -34,7 +35,7 @@ class PartialReadonlyTest {
                     "user_name VARCHAR(100)," +
                     "age INT)");
         }
-        repo = new JForge(ds).repository(AutoIdUserRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(AutoIdUserRepository.class);
     }
 
     @AfterEach

@@ -25,6 +25,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /**
  * ORM(编译期生成的仓库)与裸 JDBC 对比:同一张表、相同的操作、
@@ -77,9 +78,9 @@ public class OrmVsJdbcBenchmark {
             rs.next();
             seededId = rs.getLong(1);
         }
-        repo = new JForge(dataSource).repository(UserRepository.class);
-        timedRepo = new JForge(dataSource).repository(TimedUserRepository.class);
-        manualRepo = new JForge(dataSource).repository(ManualIdUserRepository.class);
+        repo = new JForge(dataSource, new JForgeRepositories()).repository(UserRepository.class);
+        timedRepo = new JForge(dataSource, new JForgeRepositories()).repository(TimedUserRepository.class);
+        manualRepo = new JForge(dataSource, new JForgeRepositories()).repository(ManualIdUserRepository.class);
     }
 
     /** 关闭共享连接池。 */

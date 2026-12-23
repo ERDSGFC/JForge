@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /**
  * 验证以 {@code @JForgeConfig(logSql=true)} 生成的仓库仍能编译并正常运行
@@ -31,7 +32,7 @@ class LogSqlTest {
             st.execute("DROP TABLE IF EXISTS log_users");
             st.execute("CREATE TABLE log_users (id BIGSERIAL PRIMARY KEY, user_name VARCHAR(100))");
         }
-        repo = new JForge(ds).repository(LogUserRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(LogUserRepository.class);
     }
 
     @AfterEach

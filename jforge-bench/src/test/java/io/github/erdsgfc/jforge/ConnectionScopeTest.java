@@ -47,7 +47,7 @@ class ConnectionScopeTest {
                     "age INT)");
         }
         ds = new CountingDataSource(pool);
-        repo = new JForge(ds).repository(UserRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(UserRepository.class);
     }
 
     @AfterEach

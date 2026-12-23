@@ -37,7 +37,7 @@ class RepositoryCrudTest {
                     "user_name VARCHAR(100)," +
                     "age INT)");
         }
-        repo = new JForge(ds).repository(UserRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(UserRepository.class);
     }
 
     @AfterEach

@@ -37,7 +37,7 @@ class SelectQueryTest {
                     "age INT)");
             st.execute("INSERT INTO users (user_name, age) VALUES ('qin', 25), ('lu', 10), ('wang', 30)");
         }
-        repo = new JForge(ds).repository(UserRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(UserRepository.class);
     }
 
     @AfterEach

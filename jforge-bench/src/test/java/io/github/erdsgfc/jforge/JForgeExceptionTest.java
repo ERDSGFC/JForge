@@ -72,7 +72,7 @@ class JForgeExceptionTest {
             // NOT NULL 约束：save(name=null) 触发真实 SQLException，验证生成的异常消息。
             st.execute("CREATE TABLE users (id BIGSERIAL PRIMARY KEY, user_name VARCHAR(100) NOT NULL, age INT)");
         }
-        repo = new JForge(ds).repository(UserRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(UserRepository.class);
     }
 
     @AfterEach

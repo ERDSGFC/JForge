@@ -55,8 +55,12 @@ public interface UserRepository extends BaseRepository<UserEntity, Long> {
 }
 
 // 3. 使用（统一门面 JForge：持有 DataSource/TransactionManager，缓存全部仓库）
-JForge jforge = new JForge(dataSource);
+//    注解处理器为每个编译单元生成模块工厂：<非 Spring @Dao 的公共根包>.JForgeRepositories
+//    （示例名为 MyAppRepositories）；显式注册模块工厂，零反射、无类路径覆盖
+JForge jforge = new JForge(dataSource, new MyAppRepositories());
 UserRepository repo = jforge.repository(UserRepository.class);
+// 多模块：JForge.builder(dataSource).add(new OrderRepositories(), new UserRepositories()).build()
+// springBeans = true 的仓库由 Spring 直接注入 @Repository bean，不生成/不需要模块工厂
 UserEntity user = repo.save(repo.createEntity().name("qin").age(25));
 UserEntity found = repo.findById(1L);
 

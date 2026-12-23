@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /**
  * 方案 B 语义:标注在普通类上的 {@code @JForgeConfig} 映射到其所在包——
@@ -48,7 +49,7 @@ class ClsConfigTest {
                     "name VARCHAR(100))");
         }
         ds = new CountingDataSource(pool);
-        JForge jforge = new JForge(ds);
+        JForge jforge = new JForge(ds, new JForgeRepositories());
         repo = jforge.repository(ClsRepository.class);
         plainRepo = jforge.repository(ClsPlainRepository.class);
     }

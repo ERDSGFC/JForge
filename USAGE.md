@@ -547,7 +547,8 @@ package com.example.data;
 | `naming` | NONE | 列名推断策略(无 @Column 时)；`NONE` = 方法名原样 |
 | `tableNaming` | CAMEL_TO_SNAKE | 表名推断策略(无 @Table 或 name 为空时)；`NONE` = 实体接口名原样 |
 | `implSuffix` | `_Impl` | 生成类后缀(仓库 impl 及其嵌套的实体 impl) |
-| `springBeans` | false | 生成 `@Repository` + `@Autowired` 构造器 |
+| `springBeans` | false | 生成 `@Repository` + `@Autowired` 构造器（不进模块工厂） |
+| `repositoriesClass` | `""` | 非 Spring 模块工厂全限定名覆盖；空 = 自动推导 `<非 Spring @Dao 公共根包>.JForgeRepositories`（处理器选项 `-Ajforge.moduleSuffix=Test` 可追加后缀区分 test 等编译单元） |
 | `logSql` | false | 生成 SQL DEBUG/WARN 日志代码(开启才有日志开销) |
 | `batchSize` | 50 | `save(List)` 批处理分块大小;0 关闭 |
 
@@ -557,15 +558,25 @@ package com.example.data;
 
 ## 5. 获取仓库
 
-统一门面 `JForge`(持有 `DataSource`/`TransactionManager`,缓存仓库):
+统一门面 `JForge`(持有 `DataSource`/`TransactionManager`,缓存仓库)。对 `springBeans = false` 的仓库,注解处理器会为每个编译单元生成一个实现 `RepositoryModule` 的模块工厂类(默认 `<非 Spring @Dao 的公共根包>.JForgeRepositories`,可用 `@JForgeConfig(repositoriesClass = "...")` 覆盖,处理器选项 `-Ajforge.moduleSuffix=Test` 追加后缀)。模块工厂需要显式注册——零反射、无类路径覆盖:
 
 ```java
-JForge jforge = new JForge(dataSource);                       // 内置 SimpleTransactionManager
-// 或指定管理器(如 Spring 包装器)
-JForge jforge = new JForge(dataSource, new SpringTransactionManager(txManager));
+// 单模块:模块工厂由注解处理器生成,类名 = <公共根包>.JForgeRepositories(示例 MyAppRepositories)
+JForge jforge = new JForge(dataSource, new MyAppRepositories());                 // 内置 SimpleTransactionManager
+// 或指定事务管理器(如 Spring 包装器)
+JForge jforge = new JForge(dataSource, new SpringTransactionManager(txManager), new MyAppRepositories());
+// 或多模块:builder 链式追加每个编译单元生成的模块工厂
+JForge jforge = JForge.builder(dataSource)
+        .add(new OrderRepositories(), new UserRepositories())
+        .build();
 
 UserRepository repo = jforge.repository(UserRepository.class);  // 缓存,同类型同一实例
 ```
+
+- 多模块工程每个含 `@Dao` 的模块各自生成落在自己公共根包下的模块工厂,类名天然唯一,在装配处逐个传入/`add` 即可;
+- main 与 test 各有 `@Dao` 时,给 test 编译配置 `-Ajforge.moduleSuffix=Test`,注册 `new MyAppRepositoriesTest()`;
+- `springBeans = true` 的仓库**不进模块工厂**,由 Spring 直接注入生成的 `@Repository` bean(也不经过 `JForge` 门面);若一个编译单元全部仓库都是 Spring bean,则不生成模块工厂;
+- 同一编译单元内多个 `@JForgeConfig.repositoriesClass` 非空值必须一致,否则编译报错;没有公共包前缀(或默认包)时也必须显式配置该属性。
 
 ## 6. 编程式事务
 
@@ -663,7 +674,7 @@ txManager.commit(tx);
 **两种接线方式**:
 
 1. **Spring bean 注入**(`@JForgeConfig(springBeans = true)`):生成的 `XxxRepository_Impl` 标 `@Repository` + `@Autowired(DataSource, TransactionManager)` 构造器,组件扫描自动注册
-2. **门面手动接线**:`new JForge(ds, new SpringTransactionManager(ptm)).repository(...)`
+2. **门面手动接线**:`new JForge(ds, new SpringTransactionManager(ptm), new MyAppRepositories()).repository(...)`(模块工厂显式注册,零反射)
 
 仓库持有注入的 `SpringTransactionManager`,其 `connection()`/`release()` 委托 `DataSourceUtils`,自动 join 外层 Spring 事务。
 
@@ -673,6 +684,7 @@ txManager.commit(tx);
 - 嵌套 ORM 事务不支持(嵌套 begin 抛异常);Spring 环境下 begin 加入外层事务(PROPAGATION_REQUIRED)
 - `@Dao` 必须直接继承 `BaseRepository<T, ID>`
 - 批处理生成键依赖驱动支持(见第 8 节)
+- `JForge` 门面只创建显式注册的模块工厂覆盖的仓库(`springBeans = false`);`springBeans = true` 的仓库请走 Spring 注入
 
 ## 12. 性能
 

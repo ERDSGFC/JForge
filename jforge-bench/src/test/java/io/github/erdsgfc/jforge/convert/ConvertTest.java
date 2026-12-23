@@ -18,6 +18,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /**
  * {@code @Convert} 自定义类型转换：save/批量 save/update/行映射全路径——数据库列存
@@ -41,7 +42,7 @@ class ConvertTest {
                     "birth_date VARCHAR(20)," +
                     "hire_date VARCHAR(20))");
         }
-        repo = new JForge(ds).repository(ConvertUserRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(ConvertUserRepository.class);
     }
 
     @AfterEach

@@ -14,6 +14,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /** 只读实体（接口只有 getter）的集成测试：行映射经私有填充 setter 正常工作。 */
 class ReadonlyEntityTest {
@@ -35,7 +36,7 @@ class ReadonlyEntityTest {
             // 只读实体无法经 setter 构造，用原生 JDBC 预置数据。
             st.execute("INSERT INTO readonly_users (user_name, age) VALUES ('qin', 25), ('lu', 10)");
         }
-        repo = new JForge(ds).repository(ReadonlyUserRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(ReadonlyUserRepository.class);
     }
 
     @AfterEach

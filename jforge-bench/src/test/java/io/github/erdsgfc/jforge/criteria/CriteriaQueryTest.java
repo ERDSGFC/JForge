@@ -16,6 +16,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /** 条件对象（@Where 分组/嵌套括号）与 Optional IS NULL 的集成测试。 */
 class CriteriaQueryTest {
@@ -42,7 +43,7 @@ class CriteriaQueryTest {
                     "('lu', 10, 'shanghai', 'nanjing', 200)," +
                     "('wang', 30, 'beijing', 'zhongguancun', 300)");
         }
-        repo = new JForge(ds).repository(CriteriaRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(CriteriaRepository.class);
     }
 
     @AfterEach

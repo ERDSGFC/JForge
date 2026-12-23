@@ -13,6 +13,7 @@ import java.sql.Statement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /**
  * 验证无 {@code @Table} 实体的表名推断:类名 {@code InferredTableEntity} →
@@ -34,7 +35,7 @@ class InferredTableTest {
                     "id BIGSERIAL PRIMARY KEY," +
                     "name VARCHAR(100))");
         }
-        repo = new JForge(ds).repository(InferredTableRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(InferredTableRepository.class);
     }
 
     @AfterEach
@@ -57,7 +58,7 @@ class InferredTableTest {
     /** {@code tableNaming = NONE}：无 @Table 时表名 = 实体简单名原样（非 snake_case）。 */
     @Test
     void tableNamingNoneKeepsEntityNameAsIs() throws SQLException {
-        ExactNameRepository exactRepo = new JForge(ds).repository(ExactNameRepository.class);
+        ExactNameRepository exactRepo = new JForge(ds, new JForgeRepositories()).repository(ExactNameRepository.class);
         try (Connection conn = ds.getConnection(); Statement st = conn.createStatement()) {
             // 原样表名含大写——生成 SQL 会包裹为 "ExactNameEntity" 精确匹配，
             // 因此 DDL 也必须加引号，否则 H2/PG 折叠为小写导致表不存在。

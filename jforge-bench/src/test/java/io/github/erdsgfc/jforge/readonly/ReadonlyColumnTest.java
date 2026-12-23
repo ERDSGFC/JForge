@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /** 列写入策略（WritePolicy）与 default 默认值的集成测试。 */
 class ReadonlyColumnTest {
@@ -38,7 +39,7 @@ class ReadonlyColumnTest {
                     "updated_at TIMESTAMP," +
                     "last_seen_at TIMESTAMP)");
         }
-        repo = new JForge(ds).repository(StampUserRepository.class);
+        repo = new JForge(ds, new JForgeRepositories()).repository(StampUserRepository.class);
     }
 
     @AfterEach

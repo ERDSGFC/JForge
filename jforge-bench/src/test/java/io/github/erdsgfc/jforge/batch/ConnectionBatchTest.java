@@ -23,6 +23,7 @@ import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import io.github.erdsgfc.jforge.JForgeRepositories;
 
 /**
  * {@code save(List<T>)} JDBC 批量插入的集成测试:批量大小解析
@@ -58,10 +59,10 @@ class ConnectionBatchTest {
                     "age INT)");
         }
         ds = new CountingDataSource(pool);
-        packageRepo = new JForge(ds).repository(PackageBatchRepository.class);
-        typeRepo = new JForge(ds).repository(TypeBatchRepository.class);
-        methodRepo = new JForge(ds).repository(MethodBatchRepository.class);
-        noBatchRepo = new JForge(ds).repository(NoBatchRepository.class);
+        packageRepo = new JForge(ds, new JForgeRepositories()).repository(PackageBatchRepository.class);
+        typeRepo = new JForge(ds, new JForgeRepositories()).repository(TypeBatchRepository.class);
+        methodRepo = new JForge(ds, new JForgeRepositories()).repository(MethodBatchRepository.class);
+        noBatchRepo = new JForge(ds, new JForgeRepositories()).repository(NoBatchRepository.class);
     }
 
     @AfterEach
@@ -124,7 +125,7 @@ class ConnectionBatchTest {
         // 主树 UserRepository 的包链(io.github.erdsgfc.jforge)无 package-info 配置,
         // 且整个编译存在多个 @JForgeConfig(单标注全局兜底不生效)→ 默认 batchSize=50。
         io.github.erdsgfc.jforge.UserRepository repo =
-                new JForge(ds).repository(io.github.erdsgfc.jforge.UserRepository.class);
+                new JForge(ds, new JForgeRepositories()).repository(io.github.erdsgfc.jforge.UserRepository.class);
         List<UserEntity> entities = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
             entities.add(repo.createEntity().name("n" + i).age(i));
