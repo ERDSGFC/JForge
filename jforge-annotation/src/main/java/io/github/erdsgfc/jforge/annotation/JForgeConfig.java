@@ -71,6 +71,27 @@ public @interface JForgeConfig {
     boolean springBeans() default false;
 
     /**
+     * 非 Spring 仓库模块工厂类的全限定名覆盖（默认空字符串 = 自动推导）。
+     *
+     * <p>当 {@link #springBeans()} 为 {@code false} 时，注解处理器为每个编译单元生成一个
+     * 实现 {@code io.github.erdsgfc.jforge.core.RepositoryModule} 的模块工厂类，集中列出本编译
+     * 单元内全部非 Spring {@code @Dao} 的创建分支，供调用方显式注册（零反射）：
+     * {@code new JForge(dataSource, new 工厂类())} 或
+     * {@code JForge.builder(dataSource).add(new 工厂类()).build()}。</p>
+     *
+     * <p>默认工厂类名为 {@code <公共根包>.JForgeRepositories}，其中公共根包是本编译单元内全部
+     * 非 Spring {@code @Dao} 的最长公共包前缀；处理器选项
+     * {@code -Ajforge.moduleSuffix=Test} 可给简单类名追加后缀，用于区分同根包的 test 等独立
+     * 编译单元。当 {@code @Dao} 没有公共包前缀（例如分布在无关的顶层包或默认包）或需要
+     * 指定特定名字时，用本属性显式给出全限定名。同一编译单元内多个非空配置值必须一致，
+     * 否则编译报错；显式配置非空时忽略 {@code jforge.moduleSuffix}。</p>
+     *
+     * <p>{@code springBeans = true} 的仓库不进模块工厂——它们由 Spring 直接注入生成的
+     * {@code @Repository} bean；若一个编译单元全部仓库都是 Spring bean，则不生成模块工厂。</p>
+     */
+    String repositoriesClass() default "";
+
+    /**
      * 生成的 {@code save(List<T>)} 方法的 JDBC 批处理大小。正值按该大小分块
      * 使用 {@code PreparedStatement.addBatch()/executeBatch()}，每 {@code batchSize}
      * 行 flush 一次批量插入，每次批量仅一次网络往返；生成的键从批次的

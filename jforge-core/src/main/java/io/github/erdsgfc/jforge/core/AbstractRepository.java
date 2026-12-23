@@ -12,9 +12,9 @@ import java.sql.Connection;
  * 多时编译更快、生成源码更清晰）；② 连接/事务逻辑在框架里写一次、统一维护；③ 字节码不重复。
  * 事务方法标 {@code final}——它们语义固定、不应被覆盖，也利于 JIT 内联。</p>
  *
- * <p>生成的 impl 经 {@code super(dataSource, transactionManager)} 传入依赖；门面
- * {@code JForge} 与工厂 {@code Repositories.create(Class, DataSource, TransactionManager)}
- * 负责在构造时传入对应的管理器（构造器注入，无全局静态查找）。</p>
+ * <p>生成的 impl 经 {@code super(dataSource, transactionManager)} 传入依赖；{@link JForge}
+ * 通过调用方显式注册的 {@link RepositoryModule}（注解处理器为每个编译单元生成）直接调用
+ * 生成的 impl 构造器（构造器注入，无全局静态查找，全程无反射）。</p>
  */
 public abstract class AbstractRepository implements TransactionOperations {
 
