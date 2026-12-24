@@ -142,14 +142,14 @@ public class JForgeProcessor extends AbstractProcessor {
             if (info == null) {
                 continue;
             }
-
+            // 需要生成类Repository 实现类的全路径
             String implQualifiedName = info.daoPackage.isEmpty()
                     ? info.implName
                     : info.daoPackage + "." + info.implName;
             if (generatedRepositories.add(implQualifiedName)) {
                 daos.add(info);
-                roundDaoInfo.add(info);
                 entities.put(info.model.entityQualifiedName(), info.model);
+                roundDaoInfo.add(info);
             }
         }
         for (DaoInfo info : roundDaoInfo) {
@@ -222,8 +222,9 @@ public class JForgeProcessor extends AbstractProcessor {
                     + "For example: @Dao interface UserRepository extends BaseRepository<User, Long> { }");
             return null;
         }
+        // 获取到entity 的接口定义
         TypeElement entityElement = (TypeElement) ((DeclaredType) entityMirror).asElement();
-
+        // 解析entity 获取对应有哪些字段
         EntityModel model = EntityModel.parse(entityElement, processingEnv.getTypeUtils(),
                 Diagnostic.Kind.ERROR, processingEnv.getMessager(), configHelper);
         if (model == null) {
@@ -254,6 +255,7 @@ public class JForgeProcessor extends AbstractProcessor {
         info.model = model;
         info.entityType = ClassName.get(model.entityPackage(), model.entitySimpleName());
         // CRUD signatures follow BaseRepository ID type (wrapper), even when entity ID is primitive.
+        // 包装类型
         info.idType = TypeName.get(processingEnv.getTypeUtils().stripAnnotations(idMirror));
         return info;
     }

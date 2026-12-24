@@ -1,6 +1,7 @@
 package io.github.erdsgfc.postgresql;
 
 import io.github.erdsgfc.postgresql.entity.SysAdmin;
+import io.github.erdsgfc.postgresql.entity.SysRole;
 import io.github.erdsgfc.postgresql.repository.SysAdminRepository;
 import io.github.erdsgfc.postgresql.repository.SysRoleRepository;
 import org.junit.jupiter.api.Test;
@@ -26,9 +27,15 @@ public class JforgeTest {
     SysRoleRepository sysRoleRepository;
 
     @Test
-    @Transactional
-    @Rollback(false)
-    void baseRepTest() {
+//    @Transactional
+//    @Rollback(false)
+    void saveRole() {
+        SysRole entity = sysRoleRepository.createEntity();
+        entity.roleId(2L).roleName("admin").roleStatus((byte) 1);
+        sysRoleRepository.save(entity);
+    }
+    @Test
+    void findRole() {
         if (sysRoleRepository.count() != 0) {
             sysRoleRepository.findAll().forEach(System.out::println);
         }
