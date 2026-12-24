@@ -167,4 +167,56 @@ class JForgeProcessorDiagnosticsTest {
                 diagnostics);
         assertTrue(diagnostics.contains("BaseRepository requires the boxed form"), diagnostics);
     }
+
+    private static final String ENTITY_HEADER = """
+            package test;
+            import io.github.erdsgfc.jforge.annotation.*;
+            import io.github.erdsgfc.jforge.core.BaseRepository;
+            @Table(name = "books") interface Book {
+                @Id Long id();
+                String title();
+                %s
+            }
+            @Dao interface BookRepository extends BaseRepository<Book, Long> {
+            }
+            """;
+
+    /** 非 builder setter 的 void 方法：指出返回类型问题并给出正确的 getter/setter 写法。 */
+    @Test
+    void reportsUnsupportedVoidMethodWithReturnTypeAndFixHint() throws Exception {
+        CompilationHelper.CompilationResult result = CompilationHelper.compile("test.BookRepository",
+                ENTITY_HEADER.formatted("void setTitle(String v);"), new JForgeProcessor());
+        assertTrue(!result.success, "void setter must fail compilation");
+        String diagnostics = result.diagnostics.toString();
+        assertTrue(diagnostics.contains("Unsupported method 'setTitle(String)' on entity interface test.Book"),
+                diagnostics);
+        assertTrue(diagnostics.contains("its return type is void, but a builder setter must return the entity "
+                + "interface test.Book (or one of its super-interfaces)"), diagnostics);
+        assertTrue(diagnostics.contains("For example: 'String title();' and 'Book title(String title);'"),
+                diagnostics);
+    }
+
+    /** 多参数方法：指出参数个数不符合单参数 builder setter 约束。 */
+    @Test
+    void reportsUnsupportedMultiParameterMethod() throws Exception {
+        CompilationHelper.CompilationResult result = CompilationHelper.compile("test.BookRepository",
+                ENTITY_HEADER.formatted("Book rename(String a, String b);"), new JForgeProcessor());
+        assertTrue(!result.success, "multi-parameter method must fail compilation");
+        String diagnostics = result.diagnostics.toString();
+        assertTrue(diagnostics.contains("Unsupported method 'rename(String, String)'"), diagnostics);
+        assertTrue(diagnostics.contains("it takes 2 parameters, but a builder setter must take exactly one parameter"),
+                diagnostics);
+    }
+
+    /** 返回非实体接口的方法：指出返回类型无法保持链式调用类型。 */
+    @Test
+    void reportsUnsupportedMethodReturningUnrelatedInterface() throws Exception {
+        CompilationHelper.CompilationResult result = CompilationHelper.compile("test.BookRepository",
+                ENTITY_HEADER.formatted("CharSequence title(String v);"), new JForgeProcessor());
+        assertTrue(!result.success, "method returning unrelated interface must fail compilation");
+        String diagnostics = result.diagnostics.toString();
+        assertTrue(diagnostics.contains("Unsupported method 'title(String)'"), diagnostics);
+        assertTrue(diagnostics.contains("its return type java.lang.CharSequence is not the entity interface test.Book "
+                + "or one of its super-interfaces, so chained calls would lose the entity type"), diagnostics);
+    }
 }

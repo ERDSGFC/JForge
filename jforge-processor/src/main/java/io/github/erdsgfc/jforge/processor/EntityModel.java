@@ -25,13 +25,29 @@ import java.util.Set;
  * JDBC 代码)。
  */
 public final class EntityModel {
-
+    /**
+     * entity 对应的 Element
+     */
     private TypeElement element;
+    /**
+     * 表名
+     */
     private String tableName;
+    /**
+     * 表字段
+     */
     private final List<ColumnModel> columns = new ArrayList<>();
+    /**
+     * id 字段
+     */
     private ColumnModel idColumn;
+    /**
+     * 是否自增
+     */
     private boolean idGenerated;
+
     private JForgeConfigHelper config;
+
     private Types types;
 
     public static final class ColumnModel {
@@ -177,14 +193,20 @@ public final class EntityModel {
             if (isGetter(method)) {
                 continue; // 第一遍已处理(含重声明的 getter)
             }
-            if (isBuilderSetter(method, entity, types)) {
+            String setterProblem = builderSetterProblem(method, entity, types);
+            if (setterProblem == null) {
                 model.validateSetter(method, messager, errorKind);
             } else {
                 messager.printMessage(errorKind,
-                        "Unsupported method '" + method.element.getSimpleName() + "' on entity interface "
-                                + entity.getQualifiedName() + ": only property getters, builder setters, "
-                                + "static and default methods are allowed (helper logic belongs in "
-                                + "default methods)", method.element);
+                        "Unsupported method '" + displayMethod(method) + "' on entity interface "
+                                + entity.getQualifiedName() + ": " + setterProblem + ". "
+                                + "Entity properties are declared as a getter 'T name()' plus a same-named builder setter "
+                                + "'" + entity.getSimpleName() + " name(T value)' with exactly one parameter matching "
+                                + "the getter; the setter must return " + entity.getQualifiedName()
+                                + " (or one of its super-interfaces) to support chaining, and helper logic belongs in "
+                                + "default methods. For example: 'String title();' and '"
+                                + entity.getSimpleName() + " title(String title);'.",
+                        method.element);
             }
         }
 
@@ -302,27 +324,77 @@ public final class EntityModel {
     }
 
     /**
-     * 该方法是否为 builder 风格 setter,即单参数且返回实体接口自身或其任一父接口
-     * (如 {@code UserEntity id(Long id)},或父接口声明的 {@code BaseEntity id(Long id)};
-     * 泛型父接口场景返回的是替换后的子接口类型)。
+     * 判断方法为何不满足 builder setter 约束；满足时返回 {@code null}。
+     * 按参数个数、返回类型种类、是否为接口、是否为实体/其父接口逐项给出具体原因，
+     * 供诊断信息直接说明如何改，而不是笼统地提示"不支持的方法"。
      *
      * @param method 候选方法
      * @param entity 实体接口
      * @param types  类型工具(子类型判断)
-     * @return 若方法返回实体接口(或其父接口)则返回 {@code true}
+     * @return 不满足约束的原因；满足 builder setter 约束时为 {@code null}
      */
-    private static boolean isBuilderSetter(MethodInfo method, TypeElement entity, Types types) {
-        if (method.signature.getParameterTypes().size() != 1) {
-            return false;
+    private static String builderSetterProblem(MethodInfo method, TypeElement entity, Types types) {
+        List<? extends TypeMirror> parameterTypes = method.signature.getParameterTypes();
+        if (parameterTypes.size() != 1) {
+            return parameterTypes.isEmpty()
+                    ? "it takes no parameters and returns void, so it is neither a property getter nor a builder setter"
+                    : "it takes " + parameterTypes.size()
+                            + " parameters, but a builder setter must take exactly one parameter";
         }
         TypeMirror returnType = method.signature.getReturnType();
         if (returnType.getKind() != TypeKind.DECLARED) {
-            return false;
+            return "its return type is " + returnType + ", but a builder setter must return the entity interface "
+                    + entity.getQualifiedName() + " (or one of its super-interfaces)";
         }
         TypeElement returnElement = (TypeElement) ((DeclaredType) returnType).asElement();
-        // 返回类型必须是接口且是实体的超类型(实体本身或其父接口)——排除 Object 等非接口类型。
-        return returnElement.getKind() == ElementKind.INTERFACE
-                && types.isSubtype(entity.asType(), returnType);
+        if (returnElement.getKind() != ElementKind.INTERFACE) {
+            return "its return type " + returnType + " is not an interface, but a builder setter must return "
+                    + "the entity interface " + entity.getQualifiedName() + " (or one of its super-interfaces)";
+        }
+        if (!types.isSubtype(entity.asType(), returnType)) {
+            return "its return type " + returnType + " is not the entity interface "
+                    + entity.getQualifiedName() + " or one of its super-interfaces, so chained calls would lose "
+                    + "the entity type";
+        }
+        return null;
+    }
+
+    /** 方法签名简写(如 {@code setTitle(String)}),用于诊断信息；类型使用简单名。 */
+    private static String displayMethod(MethodInfo method) {
+        StringBuilder signature = new StringBuilder(method.element.getSimpleName()).append('(');
+        List<? extends TypeMirror> parameterTypes = method.signature.getParameterTypes();
+        for (int i = 0; i < parameterTypes.size(); i++) {
+            if (i > 0) {
+                signature.append(", ");
+            }
+            signature.append(displayType(parameterTypes.get(i)));
+        }
+        return signature.append(')').toString();
+    }
+
+    /** 类型的简短可读名(诊断信息用)：声明类型用简单名并保留泛型实参，数组追加 {@code []}。 */
+    private static String displayType(TypeMirror type) {
+        return switch (type.getKind()) {
+            case DECLARED -> {
+                DeclaredType declared = (DeclaredType) type;
+                StringBuilder name = new StringBuilder(
+                        ((TypeElement) declared.asElement()).getSimpleName());
+                List<? extends TypeMirror> typeArguments = declared.getTypeArguments();
+                if (!typeArguments.isEmpty()) {
+                    name.append('<');
+                    for (int i = 0; i < typeArguments.size(); i++) {
+                        if (i > 0) {
+                            name.append(", ");
+                        }
+                        name.append(displayType(typeArguments.get(i)));
+                    }
+                    name.append('>');
+                }
+                yield name.toString();
+            }
+            case ARRAY -> displayType(((ArrayType) type).getComponentType()) + "[]";
+            default -> type.toString();
+        };
     }
 
     /**
