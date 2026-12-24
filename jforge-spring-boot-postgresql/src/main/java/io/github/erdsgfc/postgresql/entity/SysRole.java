@@ -2,10 +2,19 @@ package io.github.erdsgfc.postgresql.entity;
 
 import io.github.erdsgfc.jforge.annotation.Id;
 
-public interface SysRole {
+public interface SysRole extends BaseEntity {
 
     @Id
-    long id();
+    long roleId();
+    SysRole roleId(long roleId);
 
-    String name();
+    String roleName();
+    SysRole roleName(String roleName);
+
+
+    byte roleStatus();
+    SysRole roleStatus(byte roleStatus);
+
+    String remark();
+    SysRole remark(String remark);
 }

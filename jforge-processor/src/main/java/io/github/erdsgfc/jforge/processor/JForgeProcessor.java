@@ -146,8 +146,6 @@ public class JForgeProcessor extends AbstractProcessor {
             String implQualifiedName = info.daoPackage.isEmpty()
                     ? info.implName
                     : info.daoPackage + "." + info.implName;
-            // 跨轮去重：javac 可能把同一 @Dao 递送多轮，重复累积会让最后一轮的
-            // 全量生成把同一文件写两次（Filer: Attempt to recreate a file）。
             if (generatedRepositories.add(implQualifiedName)) {
                 daos.add(info);
                 roundDaoInfo.add(info);

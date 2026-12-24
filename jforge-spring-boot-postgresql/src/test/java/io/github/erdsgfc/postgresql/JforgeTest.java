@@ -2,6 +2,7 @@ package io.github.erdsgfc.postgresql;
 
 import io.github.erdsgfc.postgresql.entity.SysAdmin;
 import io.github.erdsgfc.postgresql.repository.SysAdminRepository;
+import io.github.erdsgfc.postgresql.repository.SysRoleRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,10 +22,16 @@ public class JforgeTest {
     @Autowired
     SysAdminRepository sysAdminRepository;
 
+    @Autowired
+    SysRoleRepository sysRoleRepository;
+
     @Test
     @Transactional
     @Rollback(false)
     void baseRepTest() {
+        if (sysRoleRepository.count() != 0) {
+            sysRoleRepository.findAll().forEach(System.out::println);
+        }
     }
 
     /** @NonNull 契约参数:null 快速失败(requireNonNull),而非静默 NPE 于绑定处。 */

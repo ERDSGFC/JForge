@@ -22,7 +22,7 @@ public interface BaseEntity {
         return 1;
     }
 
-    @Column(name = "update_admin_id", write = WritePolicy.INSERT_ONLY)
+    @Column(name = "update_admin_id", write = WritePolicy.BOTH)
     default long updateAdminId() {
         return 1;
     }
@@ -32,7 +32,7 @@ public interface BaseEntity {
         return "admin";
     }
 
-    @Column(name = "update_admin_name", write = WritePolicy.INSERT_ONLY)
+    @Column(name = "update_admin_name", write = WritePolicy.BOTH)
     default String updateAdminName() {
         return "admin";
     }

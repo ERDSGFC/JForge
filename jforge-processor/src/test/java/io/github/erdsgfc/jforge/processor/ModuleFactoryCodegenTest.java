@@ -33,7 +33,10 @@ class ModuleFactoryCodegenTest {
         String factory = result.generatedSources.get("test.sub.JForgeRepositories");
         assertNotNull(factory, () -> result.generatedSources.keySet().toString());
         assertTrue(factory.contains("implements RepositoryModule"), factory);
-        assertTrue(factory.contains("private static final Set<Class<?>> REPOSITORY_TYPES = Set.<Class<?>>of(UserRepository.class)"), factory);
+        assertTrue(factory.contains("private static final Set<Class<?>> REPOSITORY_TYPES = Set.<Class<?>>of(\n"),
+                factory);
+        assertTrue(factory.contains("UserRepository.class\n"), factory);
+        assertTrue(factory.contains(");\n"), factory);
         assertTrue(factory.contains("return REPOSITORY_TYPES;"), factory);
         assertTrue(factory.contains("if (type == UserRepository.class)"), factory);
         assertTrue(factory.contains("return new UserRepository_Impl(dataSource, transactionManager);"), factory);
