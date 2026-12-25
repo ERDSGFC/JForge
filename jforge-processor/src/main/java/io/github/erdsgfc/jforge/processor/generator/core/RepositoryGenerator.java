@@ -112,6 +112,7 @@ public final class RepositoryGenerator {
         // 多个仓库引用同一实体时各嵌一份副本）；embedded 表预置宿主实体，供 @Query 结果
         // 映射复用，并用于"非宿主实体"的现场嵌入去重。
         builder.addType(EntityGenerator.buildImpl(info.model));
+
         Map<String, QueryGenerator.EmbeddedEntity> embedded = new HashMap<>();
         embedded.put(info.model.entityQualifiedName(),
                 new QueryGenerator.EmbeddedEntity(entityImpl, info.model));

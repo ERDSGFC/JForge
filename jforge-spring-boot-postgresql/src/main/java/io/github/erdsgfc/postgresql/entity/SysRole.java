@@ -13,10 +13,12 @@ public interface SysRole extends BaseEntity {
     String roleName();
     SysRole roleName(String roleName);
 
-
     byte roleStatus();
     SysRole roleStatus(byte roleStatus);
 
-    String remark();
+    @Column(name = "remark", write = WritePolicy.BOTH)
+    default String remark() {
+        return "";
+    }
     SysRole remark(String remark);
 }

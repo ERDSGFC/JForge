@@ -522,6 +522,23 @@ public final class EntityModel {
                             + "getter '" + name + "()' return type " + getter.returnType
                             + " on " + this.element.getQualifiedName(), element);
         }
+        // 仅当 INSERT 与 UPDATE 都不写该列（即 @Column(write = WritePolicy.NONE) 的纯只读列）
+        // 才拒绝 builder setter：此时通过 setter 赋的值会被写 SQL 静默忽略。INSERT_ONLY /
+        // UPDATE_ONLY 各自仍参与一边写入，带 setter 是合法场景，不能用 || 一并拒绝。
+        if (!getter.insertable && !getter.updatable) {
+            messager.printMessage(errorKind,
+                    "Builder setter '" + displayMethod(method) + "' on entity interface "
+                            + this.element.getQualifiedName() + " targets read-only column '"
+                            + getter.columnName + "' (getter '" + getter.fieldName
+                            + "()' is declared with @Column(write = WritePolicy.NONE)); INSERT and UPDATE both "
+                            + "exclude this column, so values supplied through the setter would be silently ignored. "
+                            + "Remove the builder setter for the read-only column (let the database populate it), "
+                            + "or change @Column(write = ...) on '" + getter.fieldName + "()' to BOTH, INSERT_ONLY "
+                            + "or UPDATE_ONLY. For example: '" + getter.returnType + " " + getter.fieldName
+                            + "();' without a setter, or '@Column(write = WritePolicy.INSERT_ONLY) "
+                            + getter.returnType + " " + getter.fieldName + "();' with its builder setter.",
+                    element);
+        }
         // 记录 setter 声明的返回类型:父接口声明的 setter 返回父接口类型(泛型父接口场景
         // 为替换后的子接口类型),生成的 @Override setter 必须返回声明处的类型才能编译。
         getter.setterReturnJavaType = TypeName.get(

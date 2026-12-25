@@ -76,12 +76,18 @@ public final class CrudGenerator {
      * @return createEntity 方法规格
      */
     private MethodSpec createEntityMethod(JForgeProcessor.DaoInfo info, ClassName entityImpl) {
-        return MethodSpec.methodBuilder("createEntity")
+        MethodSpec.Builder createEntity = MethodSpec.methodBuilder("createEntity")
                 .addAnnotation(Override.class)
                 .addModifiers(Modifier.PUBLIC)
                 .returns(Nullability.withNonNull(info.entityType))
-                .addStatement("return new $T()", entityImpl)
-                .build();
+                .addStatement("$T entity = new $T()", entityImpl, entityImpl);
+        for (EntityModel.ColumnModel column : info.model.columns()) {
+            if (column.defaultGetter && column.hasSetter) {
+                createEntity.addStatement("entity."+column.setterName+"(entity." + EntityModel.defaultMethodName(column.getterName) +"())" );
+            }
+        }
+        createEntity.addStatement("return entity");
+        return createEntity.build();
     }
 
     /**
@@ -287,7 +293,7 @@ public final class CrudGenerator {
      * 普通属性列用 {@code receiver.getter()} 读实体字段。
      */
     public static String getterCall(EntityModel.ColumnModel column, ClassName entityImpl) {
-        if (column.defaultGetter) {
+        if (column.defaultGetter && !column.hasSetter) {
             return "((" + entityImpl.simpleName() + ") " + "entity" + ")."
                     + EntityModel.defaultMethodName(column.getterName) + "()";
         }

@@ -219,4 +219,64 @@ class JForgeProcessorDiagnosticsTest {
         assertTrue(diagnostics.contains("its return type java.lang.CharSequence is not the entity interface test.Book "
                 + "or one of its super-interfaces, so chained calls would lose the entity type"), diagnostics);
     }
+
+    /** 纯只读列（WritePolicy.NONE）声明 builder setter：报错并指出 setter、列名与两种修复方式。 */
+    @Test
+    void rejectsBuilderSetterForReadOnlyColumnWithActionableMessage() throws Exception {
+        String source = """
+                package test;
+                import io.github.erdsgfc.jforge.annotation.*;
+                import io.github.erdsgfc.jforge.core.BaseRepository;
+                @Table(name = "books") interface Book {
+                    @Id Long id();
+                    Book id(Long id);
+                    String title();
+                    Book title(String title);
+                    @Column(name = "created_at", write = WritePolicy.NONE)
+                    java.time.LocalDateTime createdAt();
+                    Book createdAt(java.time.LocalDateTime createdAt);
+                }
+                @Dao interface BookRepository extends BaseRepository<Book, Long> {
+                }
+                """;
+        CompilationHelper.CompilationResult result = CompilationHelper.compile(
+                "test.BookRepository", source, new JForgeProcessor());
+        assertTrue(!result.success, "setter for read-only column must fail compilation");
+        String diagnostics = result.diagnostics.toString();
+        assertTrue(diagnostics.contains("Builder setter 'createdAt(LocalDateTime)' on entity interface test.Book"),
+                diagnostics);
+        assertTrue(diagnostics.contains("targets read-only column 'created_at'"), diagnostics);
+        assertTrue(diagnostics.contains("@Column(write = WritePolicy.NONE)"), diagnostics);
+        assertTrue(diagnostics.contains("values supplied through the setter would be silently ignored"), diagnostics);
+        assertTrue(diagnostics.contains("Remove the builder setter for the read-only column"), diagnostics);
+        assertTrue(diagnostics.contains("change @Column(write = ...) on 'createdAt()' to BOTH, INSERT_ONLY or UPDATE_ONLY"),
+                diagnostics);
+    }
+
+    /** INSERT_ONLY / UPDATE_ONLY 列仍参与一边写入，声明 builder setter 是合法的，不应报错。 */
+    @Test
+    void acceptsBuilderSetterForInsertOnlyAndUpdateOnlyColumns() throws Exception {
+        String source = """
+                package test;
+                import io.github.erdsgfc.jforge.annotation.*;
+                import io.github.erdsgfc.jforge.core.BaseRepository;
+                @Table(name = "books") interface Book {
+                    @Id Long id();
+                    Book id(Long id);
+                    String title();
+                    Book title(String title);
+                    @Column(name = "created_at", write = WritePolicy.INSERT_ONLY)
+                    java.time.LocalDateTime createdAt();
+                    Book createdAt(java.time.LocalDateTime createdAt);
+                    @Column(name = "updated_at", write = WritePolicy.UPDATE_ONLY)
+                    java.time.LocalDateTime updatedAt();
+                    Book updatedAt(java.time.LocalDateTime updatedAt);
+                }
+                @Dao interface BookRepository extends BaseRepository<Book, Long> {
+                }
+                """;
+        CompilationHelper.CompilationResult result = CompilationHelper.compile(
+                "test.BookRepository", source, new JForgeProcessor());
+        assertTrue(result.success, () -> result.diagnostics.toString());
+    }
 }
