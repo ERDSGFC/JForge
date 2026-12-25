@@ -279,4 +279,98 @@ class JForgeProcessorDiagnosticsTest {
                 "test.BookRepository", source, new JForgeProcessor());
         assertTrue(result.success, () -> result.diagnostics.toString());
     }
+
+    /** 非抽象方法（default）标注 SQL 注解：指明方法种类、注解名与两种修复方式。 */
+    @Test
+    void reportsSqlAnnotationOnNonAbstractDaoMethodWithActionableMessage() throws Exception {
+        String source = """
+                package test;
+                import io.github.erdsgfc.jforge.annotation.*;
+                import io.github.erdsgfc.jforge.core.BaseRepository;
+                @Table(name = "books") interface Book {
+                    @Id Long id();
+                    Book id(Long id);
+                    String title();
+                    Book title(String title);
+                }
+                @Dao interface BookRepository extends BaseRepository<Book, Long> {
+                    @Query("SELECT id, title FROM books WHERE title = {:name}")
+                    default java.util.List<Book> findByName(String name) {
+                        return java.util.List.of();
+                    }
+                }
+                """;
+        CompilationHelper.CompilationResult result = CompilationHelper.compile(
+                "test.BookRepository", source, new JForgeProcessor());
+        assertTrue(!result.success, "SQL annotation on default method must fail compilation");
+        String diagnostics = result.diagnostics.toString();
+        assertTrue(diagnostics.contains("@Dao method 'findByName(String)' in test.BookRepository "
+                + "is a default method (it has a user-written body)"), diagnostics);
+        assertTrue(diagnostics.contains("SQL annotation @Query cannot be applied"), diagnostics);
+        assertTrue(diagnostics.contains("JForge only generates SQL implementations for abstract methods"), diagnostics);
+        assertTrue(diagnostics.contains("Remove @Query from this method, or drop its body to make it abstract"),
+                diagnostics);
+    }
+
+    /** 无 SQL 注解的抽象方法：指明无法生成实现，并列出补注解、default 与重声明 BaseRepository 三种出路。 */
+    @Test
+    void reportsAbstractDaoMethodWithoutSqlAnnotationWithActionableMessage() throws Exception {
+        String source = """
+                package test;
+                import io.github.erdsgfc.jforge.annotation.*;
+                import io.github.erdsgfc.jforge.core.BaseRepository;
+                @Table(name = "books") interface Book {
+                    @Id Long id();
+                    Book id(Long id);
+                    String title();
+                    Book title(String title);
+                }
+                @Dao interface BookRepository extends BaseRepository<Book, Long> {
+                    java.util.List<Book> findByName(String name, int limit);
+                }
+                """;
+        CompilationHelper.CompilationResult result = CompilationHelper.compile(
+                "test.BookRepository", source, new JForgeProcessor());
+        assertTrue(!result.success, "abstract DAO method without SQL annotation must fail compilation");
+        String diagnostics = result.diagnostics.toString();
+        assertTrue(diagnostics.contains("@Dao method 'findByName(String, int)' in test.BookRepository "
+                + "is abstract but has no SQL annotation"), diagnostics);
+        assertTrue(diagnostics.contains("JForge has no SQL to generate its implementation"), diagnostics);
+        assertTrue(diagnostics.contains("Add @Query(\"SELECT ...\"), @Select, @Update, or @Delete"), diagnostics);
+        assertTrue(diagnostics.contains("give it a body and mark it default"), diagnostics);
+        assertTrue(diagnostics.contains("exact redeclarations of BaseRepository CRUD methods"), diagnostics);
+        assertTrue(diagnostics.contains("if 'findByName(String, int)' was meant to be such a redeclaration"),
+                diagnostics);
+    }
+
+    /** 同一方法标注多个 SQL 注解：列出实际注解、数量、规则和拆分建议。 */
+    @Test
+    void reportsMultipleSqlAnnotationsOnSameDaoMethodWithActionableMessage() throws Exception {
+        String source = """
+                package test;
+                import io.github.erdsgfc.jforge.annotation.*;
+                import io.github.erdsgfc.jforge.core.BaseRepository;
+                @Table(name = "books") interface Book {
+                    @Id Long id();
+                    Book id(Long id);
+                    String title();
+                    Book title(String title);
+                }
+                @Dao interface BookRepository extends BaseRepository<Book, Long> {
+                    @Update
+                    @Delete
+                    int remove(@Condition Long id);
+                }
+                """;
+        CompilationHelper.CompilationResult result = CompilationHelper.compile(
+                "test.BookRepository", source, new JForgeProcessor());
+        assertTrue(!result.success, "multiple SQL annotations on one method must fail compilation");
+        String diagnostics = result.diagnostics.toString();
+        assertTrue(diagnostics.contains("@Dao method 'remove(Long)' in test.BookRepository declares 2 SQL "
+                + "annotations (@Update / @Delete)"), diagnostics);
+        assertTrue(diagnostics.contains("each @Dao method may declare at most one of @Query, @Select, @Update, "
+                + "or @Delete"), diagnostics);
+        assertTrue(diagnostics.contains("Keep only the annotation matching the intended statement"), diagnostics);
+        assertTrue(diagnostics.contains("move the other operation(s) into separate @Dao methods"), diagnostics);
+    }
 }

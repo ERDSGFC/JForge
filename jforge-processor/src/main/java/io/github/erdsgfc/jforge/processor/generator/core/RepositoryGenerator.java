@@ -7,6 +7,7 @@ import io.github.erdsgfc.jforge.processor.EntityModel;
 import io.github.erdsgfc.jforge.processor.JForgeConfigHelper;
 import io.github.erdsgfc.jforge.processor.JForgeProcessor;
 import io.github.erdsgfc.jforge.processor.generator.*;
+import io.github.erdsgfc.jforge.processor.utils.CommonUtils;
 import io.github.erdsgfc.jforge.processor.utils.SqlCodegen;
 
 import javax.annotation.processing.ProcessingEnvironment;
@@ -18,8 +19,10 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.util.Elements;
 import javax.tools.Diagnostic;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -116,6 +119,7 @@ public final class RepositoryGenerator {
         Map<String, QueryGenerator.EmbeddedEntity> embedded = new HashMap<>();
         embedded.put(info.model.entityQualifiedName(),
                 new QueryGenerator.EmbeddedEntity(entityImpl, info.model));
+
         // 构造器注入 DataSource + TransactionManager 并传给父类 AbstractRepository
         //（父类持有 protected final 字段 + 连接/事务方法），impl 只留实体特定代码。
         MethodSpec.Builder constructor = MethodSpec.constructorBuilder()
@@ -172,9 +176,15 @@ public final class RepositoryGenerator {
             if (!method.getModifiers().contains(Modifier.ABSTRACT)) {
                 // 默认/私有/静态方法：接口自带实现，生成器从不生成它们。SQL 语义注解
                 // 只对抽象方法有意义——标在非抽象方法上是矛盾声明，显式报错而非静默忽略。
-                if (query || select  || update || delete) {
-                    error(method, "@Dao SQL annotations (@Query/@Select/@Update/@Delete) require an abstract"
-                            + " method: default/private/static methods are user-implemented, not generated");
+                if (query || select || update || delete) {
+                    String annotations = sqlAnnotationNames(query, select, update, delete);
+                    String signature = CommonUtils.displayMethod(method);
+                    String kind = nonAbstractMethodKind(method);
+                    error(method, "@Dao method '" + signature + "' in " + info.daoQualifiedName + " " + kind
+                            + " (it has a user-written body), so SQL annotation " + annotations + " cannot be "
+                            + "applied: JForge only generates SQL implementations for abstract methods and never "
+                            + "overrides default/private/static methods. Remove " + annotations + " from this "
+                            + "method, or drop its body to make it abstract and let JForge generate the implementation.");
                 }
                 continue;
             }
@@ -185,17 +195,31 @@ public final class RepositoryGenerator {
                 // 的 CRUD 方法（如 @BatchSize 覆盖 save(List)，实现由 CrudGenerator
                 // 无条件生成，见 overridesBaseRepositoryMethod）。
                 if (!overridesBaseRepositoryMethod(info, method)) {
-                    error(method, "@Dao method must declare one of @Query, @Select, @Update, or @Delete,"
-                            + " or redeclare a BaseRepository CRUD method");
+                    String signature = CommonUtils.displayMethod(method);
+                    error(method, "@Dao method '" + signature + "' in " + info.daoQualifiedName + " is abstract "
+                            + "but has no SQL annotation, so JForge has no SQL to generate its implementation. "
+                            + "Add @Query(\"SELECT ...\"), @Select, @Update, or @Delete to this method; or give it "
+                            + "a body and mark it default if the logic is hand-written. The only abstract methods "
+                            + "allowed without SQL annotations are exact redeclarations of BaseRepository CRUD "
+                            + "methods (for example to attach @BatchSize to save(List<...>)); if '" + signature
+                            + "' was meant to be such a redeclaration, its name, parameter types and return type "
+                            + "must match the inherited method exactly.");
                 }
                 continue;
             }
             int overloadIndex = seen.merge(method.getSimpleName().toString(), 1, Integer::sum) - 1;
 
             // 互斥校验：一个方法只能带一种 SQL 语义注解。
-            if ((query ? 1 : 0) + (select ? 1 : 0) + (update ? 1 : 0) + (delete ? 1 : 0) > 1) {
-                error(method, "@Dao method must declare exactly one of @Query/@Select/@Update/@Delete,"
-                        + " found multiple on the same method");
+            int sqlAnnotationCount = (query ? 1 : 0) + (select ? 1 : 0) + (update ? 1 : 0) + (delete ? 1 : 0);
+            if (sqlAnnotationCount > 1) {
+                String annotations = sqlAnnotationNames(query, select, update, delete);
+                String signature = CommonUtils.displayMethod(method);
+                error(method, "@Dao method '" + signature + "' in " + info.daoQualifiedName + " declares "
+                        + sqlAnnotationCount + " SQL annotations (" + annotations + "), but each @Dao method may "
+                        + "declare at most one of @Query, @Select, @Update, or @Delete. Keep only the annotation "
+                        + "matching the intended statement (@Query for custom SQL, @Select for declarative queries, "
+                        + "@Update for updates, @Delete for deletes) and move the other operation(s) into separate "
+                        + "@Dao methods (or call them from a default method).");
                 continue;
             }
             DaoMethod call = new DaoMethod(method, overloadIndex);
@@ -229,6 +253,39 @@ public final class RepositoryGenerator {
      */
     private void error(Element element, String message) {
         processingEnv.getMessager().printMessage(Diagnostic.Kind.ERROR, message, element);
+    }
+
+    /** 把方法上出现的 SQL 注解按 {@code @Query / @Select / @Update / @Delete} 顺序拼成诊断文本。 */
+    private static String sqlAnnotationNames(boolean query, boolean select, boolean update, boolean delete) {
+        List<String> names = new ArrayList<>(4);
+        if (query) {
+            names.add("@Query");
+        }
+        if (select) {
+            names.add("@Select");
+        }
+        if (update) {
+            names.add("@Update");
+        }
+        if (delete) {
+            names.add("@Delete");
+        }
+        return String.join(" / ", names);
+    }
+
+    /** 非抽象接口方法的种类描述，用于诊断信息。 */
+    private static String nonAbstractMethodKind(ExecutableElement method) {
+        Set<Modifier> modifiers = method.getModifiers();
+        if (modifiers.contains(Modifier.STATIC)) {
+            return "is static";
+        }
+        if (modifiers.contains(Modifier.PRIVATE)) {
+            return "is private";
+        }
+        if (modifiers.contains(Modifier.DEFAULT)) {
+            return "is a default method";
+        }
+        return "is not abstract";
     }
 
     /**

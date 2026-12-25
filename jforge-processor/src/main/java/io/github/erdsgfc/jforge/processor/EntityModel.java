@@ -198,7 +198,8 @@ public final class EntityModel {
                 model.validateSetter(method, messager, errorKind);
             } else {
                 messager.printMessage(errorKind,
-                        "Unsupported method '" + displayMethod(method) + "' on entity interface "
+                        "Unsupported method '" + CommonUtils.displayMethod(method.element, method.signature)
+                                + "' on entity interface "
                                 + entity.getQualifiedName() + ": " + setterProblem + ". "
                                 + "Entity properties are declared as a getter 'T name()' plus a same-named builder setter "
                                 + "'" + entity.getSimpleName() + " name(T value)' with exactly one parameter matching "
@@ -359,44 +360,6 @@ public final class EntityModel {
         return null;
     }
 
-    /** 方法签名简写(如 {@code setTitle(String)}),用于诊断信息；类型使用简单名。 */
-    private static String displayMethod(MethodInfo method) {
-        StringBuilder signature = new StringBuilder(method.element.getSimpleName()).append('(');
-        List<? extends TypeMirror> parameterTypes = method.signature.getParameterTypes();
-        for (int i = 0; i < parameterTypes.size(); i++) {
-            if (i > 0) {
-                signature.append(", ");
-            }
-            signature.append(displayType(parameterTypes.get(i)));
-        }
-        return signature.append(')').toString();
-    }
-
-    /** 类型的简短可读名(诊断信息用)：声明类型用简单名并保留泛型实参，数组追加 {@code []}。 */
-    private static String displayType(TypeMirror type) {
-        return switch (type.getKind()) {
-            case DECLARED -> {
-                DeclaredType declared = (DeclaredType) type;
-                StringBuilder name = new StringBuilder(
-                        ((TypeElement) declared.asElement()).getSimpleName());
-                List<? extends TypeMirror> typeArguments = declared.getTypeArguments();
-                if (!typeArguments.isEmpty()) {
-                    name.append('<');
-                    for (int i = 0; i < typeArguments.size(); i++) {
-                        if (i > 0) {
-                            name.append(", ");
-                        }
-                        name.append(displayType(typeArguments.get(i)));
-                    }
-                    name.append('>');
-                }
-                yield name.toString();
-            }
-            case ARRAY -> displayType(((ArrayType) type).getComponentType()) + "[]";
-            default -> type.toString();
-        };
-    }
-
     /**
      * 把属性 getter 方法记录为一个映射列。
      *
@@ -527,7 +490,8 @@ public final class EntityModel {
         // UPDATE_ONLY 各自仍参与一边写入，带 setter 是合法场景，不能用 || 一并拒绝。
         if (!getter.insertable && !getter.updatable) {
             messager.printMessage(errorKind,
-                    "Builder setter '" + displayMethod(method) + "' on entity interface "
+                    "Builder setter '" + CommonUtils.displayMethod(method.element, method.signature)
+                            + "' on entity interface "
                             + this.element.getQualifiedName() + " targets read-only column '"
                             + getter.columnName + "' (getter '" + getter.fieldName
                             + "()' is declared with @Column(write = WritePolicy.NONE)); INSERT and UPDATE both "
