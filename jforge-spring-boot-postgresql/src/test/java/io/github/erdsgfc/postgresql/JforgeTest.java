@@ -31,21 +31,16 @@ public class JforgeTest {
 //    @Rollback(false)
     void saveRole() {
         SysRole entity = sysRoleRepository.createEntity();
-        entity.roleId(3L).roleName("admin").roleStatus((byte) 1);
+        entity.roleId(4L).roleName("admin4").roleStatus((byte) 2).remark("remark");
         sysRoleRepository.save(entity);
     }
-//    @Test
-//    void findRole() {
-//        if (sysRoleRepository.count() != 0) {
-//            sysRoleRepository.findAll().forEach(System.out::println);
-//        }
-//    }
-//
-//    /** @NonNull 契约参数:null 快速失败(requireNonNull),而非静默 NPE 于绑定处。 */
-//    @Test
-//    void nullParameterFailsFast() {
-//        assertThrows(NullPointerException.class, () -> sysAdminRepository.update(null));
-//    }
+    @Test
+    void findRole() {
+        if (sysRoleRepository.count() != 0) {
+            sysRoleRepository.findAll().forEach(System.out::println);
+        }
+    }
+
 //
 //    @Test
 //    void updateAdminStatus() {
